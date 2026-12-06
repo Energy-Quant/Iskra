@@ -111,6 +111,20 @@ python3 "$SCRIPT_DIR/lib_assets.py" stage \
     --manifest "$REPO_ROOT/assets/v6/manifest.json" \
     --dest "$STAGE/assets/v6"
 
+# 1.0.0 wardrobe: the full 43-scene packs of all three looks, strictly
+# validated (the desktop renders them; the plugin's six-key subset is
+# not enough here). Mandatory for the 1.0.0 release packaging; older
+# fixture versions without a wardrobe tree package as before.
+case "$VERSION" in 1.*) needs_wardrobe=yes ;; *) needs_wardrobe=no ;; esac
+[ -d "$REPO_ROOT/assets/wardrobe" ] && needs_wardrobe=yes
+if [ "$needs_wardrobe" = "yes" ]; then
+    for look in Workshop Classic Studio; do
+        python3 "$SCRIPT_DIR/lib_wardrobe.py" stage \
+            --root "$REPO_ROOT/assets/wardrobe/$look" \
+            --dest "$STAGE/assets/wardrobe/$look"
+    done
+fi
+
 # Vendored Rust-dependency license texts, validated against Cargo.lock
 # (manifest schema, lock pin, file set, hashes — all before copying).
 python3 "$SCRIPT_DIR/lib_licenses.py" stage \
@@ -155,6 +169,9 @@ The installer copies the tree to
 <prefix>/bin/zeron-pet to it. Old versions are left in place.
 
 Run:   zeron-pet                 (uses the bundled assets automatically)
+       zeron-pet --outfit Classic   (1.0.0 wardrobe: Workshop|Classic|Studio;
+                                     the look is a launch-time choice — a
+                                     running pet changes it by restart)
 Stop:  zeron-pet --quit
 Info:  zeron-pet --status, zeron-pet --help
 

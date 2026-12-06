@@ -38,10 +38,11 @@ const NOT_RUNNING: &str = "zeron-pet: not running";
 
 /// argv elements that consume the next element as a value. A literal
 /// `--launch` in that position is data, not a flag, and is preserved.
-const VALUE_FLAGS: [&str; 6] = [
+const VALUE_FLAGS: [&str; 7] = [
     "--assets",
     "--scale",
     "--monitor",
+    "--outfit",
     "--demo",
     "--pose",
     "--click-through",
@@ -357,7 +358,17 @@ fn read_capped(path: &Path) -> String {
 /// hold the caller's pipes open), a fresh session via setsid on unix /
 /// DETACHED_PROCESS + own process group on Windows, argv passed without a
 /// shell so values are preserved byte-for-byte.
-fn spawn_detached(executable: &Path, forwarded_args: &[String]) -> Result<Child, String> {
+pub fn spawn_detached(executable: &Path, forwarded_args: &[String]) -> Result<Child, String> {
+    spawn_detached_env(executable, forwarded_args, &[])
+}
+
+/// `spawn_detached` with extra environment variables for the child; the
+/// rest of the inherited environment is untouched.
+pub fn spawn_detached_env(
+    executable: &Path,
+    forwarded_args: &[String],
+    envs: &[(&str, &Path)],
+) -> Result<Child, String> {
     #[cfg(windows)]
     use std::os::windows::process::CommandExt;
     #[cfg(windows)]
@@ -370,6 +381,9 @@ fn spawn_detached(executable: &Path, forwarded_args: &[String]) -> Result<Child,
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
     #[cfg(unix)]
     unsafe {
         // AUDIT: pre_exec runs between fork and exec in the child, where
@@ -721,6 +735,15 @@ mod tests {
         assert_eq!(
             strip_launch_flag(&args(&["--click-through", "--launch"])),
             args(&["--click-through", "--launch"])
+        );
+        // --outfit is a value flag: its value is data, even a literal --launch.
+        assert_eq!(
+            strip_launch_flag(&args(&["--launch", "--outfit", "Studio"])),
+            args(&["--outfit", "Studio"])
+        );
+        assert_eq!(
+            strip_launch_flag(&args(&["--outfit", "--launch"])),
+            args(&["--outfit", "--launch"])
         );
     }
 }

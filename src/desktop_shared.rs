@@ -41,6 +41,9 @@ pub(crate) struct Shared {
 
     pub(crate) current_anim: String,
     pub(crate) anim_elapsed: Duration,
+    /// Active V3 one-shot bridge: waiting on the source exit frame or
+    /// playing the route cels. None for V1/V2 and outside transitions.
+    pub(crate) bridge: Option<BridgeState>,
     pub(crate) focus_elapsed: Duration,
     pub(crate) ambient_elapsed: Duration,
     pub(crate) joy_elapsed: Duration,
@@ -152,6 +155,88 @@ pub(crate) fn parse_demo_emotion(name: &str) -> Option<model::Emotion> {
 /// Pure selector: every animation is played in a fixed window position.
 /// `dance_back` is only the idle ambient back-dance or the forced demo —
 /// never tied to movement (there is none) or live statuses.
+// ── V3 one-shot bridges ─────────────────────────────────────────────
+// A declared bridge plays once between two exact loop keys. While the
+// source loop is still on display the bridge is `waiting`; after the
+// source crosses into its exit frame the route key itself becomes the
+// current animation and the cels play once at their own beats.
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BridgeState {
+    pub(crate) route: String,
+    pub(crate) source: String,
+    pub(crate) target: String,
+    pub(crate) waiting: bool,
+}
+
+/// Frame index of a one-shot bridge at `elapsed_ms`: cumulative beats,
+/// clamped to the last cel (never modulo-looped).
+pub(crate) fn bridge_frame_index(durations_ms: &[u64], elapsed_ms: u64) -> usize {
+    if durations_ms.is_empty() {
+        return 0;
+    }
+    let mut acc = 0u64;
+    for (i, d) in durations_ms.iter().enumerate() {
+        acc += d;
+        if elapsed_ms < acc {
+            return i;
+        }
+    }
+    durations_ms.len() - 1
+}
+
+/// Total runtime of a one-shot bridge.
+pub(crate) fn bridge_total_ms(durations_ms: &[u64]) -> u64 {
+    durations_ms.iter().sum()
+}
+
+/// Did the source loop cross INTO `exit_frame` within the absolute-time
+/// interval (from_ms, to_ms]? Boundary times are exact multiples:
+/// exit*frame_ms inside every loop cycle of frames*frame_ms. Interval
+/// scanning means a coarse tick skipping over the boundary still
+/// detects the crossing.
+pub(crate) fn crossed_exit_frame(
+    exit_frame: usize,
+    frames: usize,
+    frame_ms: u64,
+    from_ms: u64,
+    to_ms: u64,
+) -> bool {
+    if frames == 0 || frame_ms == 0 || to_ms <= from_ms {
+        return false;
+    }
+    let loop_ms = frames as u64 * frame_ms;
+    let offset = exit_frame as u64 * frame_ms;
+    // First boundary strictly after from_ms.
+    let base = if from_ms < offset {
+        0
+    } else {
+        (from_ms - offset) / loop_ms + 1
+    };
+    let boundary = offset + base * loop_ms;
+    boundary > from_ms && boundary <= to_ms
+}
+
+/// Pure initial decision when the wanted loop differs from the current
+/// one and no bridge is active yet: take the declared route when the
+/// manifest carries it, otherwise cut immediately. The wait itself is
+/// interval-based and needs no clock readouts here.
+pub(crate) fn next_visual(
+    current: &str,
+    wanted: &str,
+    bridges: &std::collections::HashMap<String, assets::BridgeSpec>,
+) -> Option<String> {
+    if current == wanted {
+        return None;
+    }
+    let route = format!("{current}-to-{wanted}");
+    if bridges.contains_key(&route) {
+        Some(route)
+    } else {
+        None
+    }
+}
+
 pub(crate) fn pick_animation_kind(
     has_dance: bool,
     forced_dance: bool,
@@ -174,7 +259,7 @@ pub(crate) fn pick_animation_kind(
 }
 
 pub(crate) fn pick_animation(shared: &Shared, display: &model::DisplayState) -> String {
-    if shared.assets.version == 2 {
+    if shared.assets.version == 2 || shared.assets.version == 3 {
         return pick_animation_v2(shared, display);
     }
     pick_animation_kind(
@@ -191,10 +276,14 @@ pub(crate) fn pick_animation(shared: &Shared, display: &model::DisplayState) -> 
 /// source px of frame padding become `round(8*logical/frame*scale)-2`
 /// displayed px so the visible contact can reach the 2px usable gutter.
 pub(crate) fn edge_inset(s: &Shared) -> i32 {
-    if s.assets.version != 2 {
-        return 0;
-    }
-    let v = 8.0 * s.assets.logical_w as f64 / assets::V2_FRAME as f64 * s.cli.scale as f64;
+    // Transparent frame padding in source pixels: V2 pads 8 of 256,
+    // V3 pads 13 logical px at scale 1 of the native 320px camera.
+    let (pad, frame) = match s.assets.version {
+        2 => (8.0, assets::V2_FRAME as f64),
+        3 => (13.0, assets::V3_FRAME as f64),
+        _ => return 0,
+    };
+    let v = pad * s.assets.logical_w as f64 / frame * s.cli.scale as f64;
     (v.round() as i32 - 2).max(0)
 }
 
@@ -319,9 +408,18 @@ pub(crate) fn pick_animation_v2(s: &Shared, display: &model::DisplayState) -> St
                 / behavior::FOCUS_ALTERNATE.as_millis() as u64)
                 % 2
                 == 1;
+            // V3 wardrobe: real work is always the laptop. The solder
+            // alternate is shown only as an explicit focus demo, never
+            // as a random 12s swap under a live status.
+            let demo_active = s.demo.is_some() || s.cycle_demo.is_some();
+            let alternate = if s.assets.version == 3 {
+                demo_active && phase
+            } else {
+                phase
+            };
             v2_anim(
                 s,
-                if phase {
+                if alternate {
                     "focus_solder"
                 } else {
                     "focus_laptop"
@@ -580,24 +678,113 @@ pub(crate) fn asset_root_in(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-pub(crate) fn resolve_assets(cli: &Cli) -> PathBuf {
-    // 1. Explicit --assets always wins.
-    if let Some(p) = &cli.assets {
-        return p.clone();
+/// The wardrobe pack of one look under `dir`, when complete enough to
+/// carry a manifest. Frame/decode validation happens at load time.
+pub(crate) fn wardrobe_root_in(dir: &Path, look: &str) -> Option<PathBuf> {
+    let candidate = dir.join("assets").join("wardrobe").join(look);
+    if candidate.join("manifest.json").is_file() {
+        return Some(candidate);
     }
-    // 2. Walk executable ancestors up to the project root.
+    None
+}
+
+/// Resolve the asset root for this invocation. Explicit --assets always
+/// wins (and conflicts with --outfit at parse time). Otherwise the same
+/// ancestor walk as the legacy V6 search applies, preferring
+/// assets/wardrobe/<look> in each directory: the look is the explicit
+/// --outfit or an implicit Workshop. A legacy-only deployment without
+/// any wardrobe directory keeps resolving to V6 exactly as before. An
+/// explicit outfit that is installed nowhere is a visible error, never
+/// a silent fallthrough to V6.
+pub(crate) fn resolve_assets(cli: &Cli) -> Result<PathBuf, String> {
+    let mut roots: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
-        for dir in exe.ancestors().skip(1) {
+        roots.extend(exe.ancestors().skip(1).map(Path::to_path_buf));
+    }
+    roots.push(PathBuf::from("."));
+    resolve_assets_in(cli, &roots)
+}
+
+/// Resolution over an explicit search path, split out for fixtures:
+/// production feeds executable ancestors plus the working directory.
+pub(crate) fn resolve_assets_in(cli: &Cli, roots: &[PathBuf]) -> Result<PathBuf, String> {
+    if let Some(p) = &cli.assets {
+        return Ok(p.clone());
+    }
+    let look = cli.outfit.as_deref().unwrap_or("Workshop");
+    let mut searched: Vec<&PathBuf> = Vec::new();
+    for dir in roots {
+        if searched.iter().any(|d| ***d == **dir) {
+            continue;
+        }
+        searched.push(dir);
+        if let Some(w) = wardrobe_root_in(dir, look) {
+            return Ok(w);
+        }
+        if cli.outfit.is_none() {
+            // Implicit only: legacy fallback chain in the same directory.
             if let Some(p) = asset_root_in(dir) {
-                return p;
+                return Ok(p);
             }
         }
     }
-    // 3. CWD fallback.
-    if let Some(p) = asset_root_in(Path::new(".")) {
-        return p;
+    if let Some(o) = &cli.outfit {
+        return Err(format!(
+            "outfit '{o}' is not installed: no assets/wardrobe/{o}/manifest.json \
+             found beside the executable or in the working directory"
+        ));
     }
-    PathBuf::from("assets")
+    Ok(PathBuf::from("assets"))
+}
+
+/// Effective integer scale for a startup: the 320px wardrobe camera
+/// (V3) defaults to scale 1 — its logical size is already the native
+/// master size — while V1/V2 keep the historical default 2. Explicit
+/// --scale always wins, but V3 is capped at 2: 8 frames x 43 scenes of
+/// 320x320 RGBA scale superlinearly, and anything beyond 2 is a memory
+/// footgun with no design review behind it.
+pub(crate) fn effective_scale(cli: &Cli, version: Option<u32>) -> Result<u32, String> {
+    if version == Some(3) {
+        if cli.scale_explicit && cli.scale > 2 {
+            return Err(format!(
+                "--scale {} is too large for the 320px wardrobe camera (maximum 2;                  scale 1 is the native size)",
+                cli.scale
+            ));
+        }
+        if !cli.scale_explicit {
+            return Ok(1);
+        }
+    }
+    Ok(cli.scale)
+}
+
+/// Startup asset resolution shared by both backends: outfit-aware root,
+/// effective scale and the decoded set. Err is fatal configuration —
+/// the caller reports it and exits before any surface exists.
+pub(crate) fn startup_assets(cli: &Cli) -> Result<(PathBuf, assets::AssetSet, u32), String> {
+    let root = resolve_assets(cli)?;
+    let version = assets::manifest_version(&root);
+    let scale = effective_scale(cli, version)?;
+    let set = assets::load(&root, scale);
+    // A bundled wardrobe set must load completely: an explicit outfit
+    // choice or a look directory under assets/wardrobe/ may never
+    // activate with missing frames. Legacy and unrelated custom sets
+    // keep their partial-load behavior.
+    let bundled = cli.outfit.is_some()
+        || root.parent().and_then(|p| p.file_name()) == Some(std::ffi::OsStr::new("wardrobe"));
+    if bundled && (version != Some(3) || !set.errors.is_empty()) {
+        let detail = if set.errors.is_empty() {
+            "not a version-3 wardrobe manifest".to_string()
+        } else {
+            set.errors.join("; ")
+        };
+        return Err(format!(
+            "incomplete wardrobe at {}: {}",
+            root.display(),
+            detail
+        ));
+    }
+    Ok((root, set, scale))
 }
 
 /// Reconstruct the last display state for --status replies.
@@ -840,24 +1027,118 @@ impl Shared {
         self.last_counts = Some(display.counts.clone());
         self.last_emotion = display.emotion;
         self.last_kind = display.kind;
-        if anim != self.current_anim {
-            self.current_anim = anim;
-            self.anim_elapsed = Duration::ZERO;
-        }
+        self.reconcile_visual(anim);
         (display, dt, vis)
+    }
+
+    /// Transition-aware visual switching. An active bridge whose target
+    /// is no longer wanted is cancelled immediately — an urgent drag or
+    /// a fresh semantic state is honored now, never after a stale cel
+    /// sequence. A declared route holds the source loop (clock untouched)
+    /// until its exit frame; anything else cuts as before.
+    pub(crate) fn reconcile_visual(&mut self, wanted: String) {
+        // Drop stale state when the target changed OR the route data is
+        // no longer present/valid — a hot reload that removes the route
+        // (or leaves V3) must never pin the source loop forever.
+        if self.bridge.as_ref().is_some_and(|b| {
+            wanted != b.target
+                || self.assets.version != 3
+                || !self.assets.transitions.contains_key(&b.route)
+                || !self.assets.animations.contains_key(&b.route)
+        }) {
+            self.bridge = None;
+        }
+        if self.bridge.is_some() || wanted == self.current_anim {
+            return;
+        }
+        let route = if self.assets.version == 3 {
+            next_visual(&self.current_anim, &wanted, &self.assets.transitions)
+                .filter(|r| self.assets.animations.contains_key(r))
+        } else {
+            None
+        };
+        match route {
+            Some(route) => {
+                self.bridge = Some(BridgeState {
+                    route,
+                    source: self.current_anim.clone(),
+                    target: wanted,
+                    waiting: true,
+                });
+            }
+            None => {
+                self.current_anim = wanted;
+                self.anim_elapsed = Duration::ZERO;
+            }
+        }
     }
 
     /// The frame clock follows the same visual-playing predicate as the
     /// ambient/focus/joy clocks: paused or hidden freezes animation.
     pub(crate) fn advance_frame_clock(&mut self, dt: Duration) {
-        if self.visual_playing() {
-            self.anim_elapsed += dt;
+        if !self.visual_playing() {
+            // Paused or hidden: the transition countdown freezes with
+            // every other visual clock and resumes verbatim.
+            return;
+        }
+        let t0 = self.anim_elapsed;
+        self.anim_elapsed += dt;
+        let Some(mut b) = self.bridge.clone() else {
+            return;
+        };
+        if b.waiting {
+            // Waiting on the source loop: crossing into the exit frame
+            // inside this tick's interval starts the bridge at phase
+            // zero — the first cel is never skipped by leftover time.
+            let crossing = self
+                .assets
+                .animations
+                .get(&b.source)
+                .zip(self.assets.transitions.get(&b.route))
+                .is_some_and(|(src, spec)| {
+                    crossed_exit_frame(
+                        spec.exit_frame,
+                        if src.frames.is_empty() {
+                            // Empty frame vecs exist only in headless
+                            // fixtures; validated V3 loops are always 8.
+                            crate::assets::V3_FRAMES_PER_ANIM
+                        } else {
+                            src.frames.len()
+                        },
+                        src.frame_ms.max(1),
+                        t0.as_millis() as u64,
+                        self.anim_elapsed.as_millis() as u64,
+                    )
+                });
+            if crossing {
+                self.current_anim = b.route.clone();
+                self.anim_elapsed = Duration::ZERO;
+                b.waiting = false;
+                self.bridge = Some(b);
+            }
+        } else if self.current_anim == b.route {
+            // Playing: completion lands on the target loop at phase
+            // zero (its first frame), never mid-cycle.
+            let total = self
+                .assets
+                .transitions
+                .get(&b.route)
+                .map(|spec| bridge_total_ms(&spec.durations_ms))
+                .unwrap_or(0);
+            if self.anim_elapsed.as_millis() as u64 >= total {
+                self.current_anim = b.target.clone();
+                self.anim_elapsed = Duration::ZERO;
+                self.bridge = None;
+            }
         }
     }
 
     /// Index into the current animation's frame list for anim_elapsed.
     /// Actual frame count from the loaded animation (V1=4, V2=8), never %4.
     pub(crate) fn frame_index(&self) -> usize {
+        if let Some(spec) = self.assets.transitions.get(&self.current_anim) {
+            return bridge_frame_index(&spec.durations_ms, self.anim_elapsed.as_millis() as u64);
+        }
         let anim = self.assets.animations.get(&self.current_anim);
         let frame_ms = anim.map(|a| a.frame_ms).unwrap_or(160).max(1);
         let n = anim.map(|a| a.frames.len()).unwrap_or(1).max(1);

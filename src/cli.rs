@@ -8,6 +8,8 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Default)]
 pub struct Cli {
     pub assets: Option<PathBuf>,
+    /// Wardrobe look for the 1.0.0 outfit packs (exact allowlist).
+    pub outfit: Option<String>,
     pub scale: u32,
     pub(crate) scale_explicit: bool,
     pub monitor: Option<String>,
@@ -44,12 +46,19 @@ pub const DEMO_NAMES: [&str; 11] = [
     "dragged",
 ];
 
+/// The three 1.0.0 wardrobe looks, exact case-sensitive spelling.
+pub const OUTFITS: [&str; 3] = ["Workshop", "Classic", "Studio"];
+
 pub const HELP: &str = "\
 zeron-pet — transparent desktop companion reporting Zeron chat status.
 
 Startup options (first instance only):
   --assets PATH        asset directory containing manifest.json + frames/
-  --scale INTEGER      integer sprite scale (default 2; 96x128 frames)
+  --outfit LOOK        1.0.0 wardrobe look: Workshop|Classic|Studio
+                       (needs the assets/wardrobe/<LOOK> pack installed;
+                       conflicts with --assets)
+  --scale INTEGER      integer sprite scale (default 2 for legacy sets,
+                       wardrobe default 1, maximum 2)
   --monitor CONNECTOR  pin the pet to an output, e.g. eDP-1
   --demo EMOTION       display-only demo pose: idle|dance_back|focus|joy|anger|
                        sadness|question|subdued|disconnected
@@ -64,7 +73,7 @@ Launch (used by Zeron; returns once the pet is confirmed up):
   --launch             ensure the desktop pet is running and print its
                        status; cold-starts a detached instance when absent,
                        no-op when already running. Only --assets/--scale/
-                       --monitor may accompany it.
+                       --monitor/--outfit may accompany it.
 
 Control commands (forwarded to the running instance; they fail with
 'not running' when no instance is up):
@@ -106,6 +115,20 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
             "--monitor" => {
                 i += 1;
                 cli.monitor = Some(args.get(i).ok_or("--monitor requires CONNECTOR")?.clone());
+            }
+            "--outfit" => {
+                i += 1;
+                let v = args.get(i).ok_or("--outfit requires LOOK")?;
+                if !OUTFITS.contains(&v.as_str()) {
+                    return Err(format!(
+                        "--outfit: unknown look '{v}' (one of {})",
+                        OUTFITS.join("|")
+                    ));
+                }
+                if cli.outfit.is_some() {
+                    return Err("--outfit specified twice".to_string());
+                }
+                cli.outfit = Some(v.clone());
             }
             "--demo" => {
                 i += 1;
@@ -155,6 +178,12 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
     if cli.pause && cli.resume {
         return Err("--pause and --resume are mutually exclusive".to_string());
     }
+    if cli.outfit.is_some() && cli.assets.is_some() {
+        return Err(
+            "--outfit conflicts with --assets (an explicit asset directory overrides the wardrobe)"
+                .to_string(),
+        );
+    }
     if cli.live && (cli.demo.is_some() || cli.cycle_demo) {
         return Err("--live conflicts with --demo/--cycle-demo".to_string());
     }
@@ -185,7 +214,10 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
 
 impl Cli {
     pub fn has_startup_options(&self) -> bool {
-        self.assets.is_some() || self.monitor.is_some() || self.scale_explicit
+        self.assets.is_some()
+            || self.monitor.is_some()
+            || self.scale_explicit
+            || self.outfit.is_some()
     }
 
     /// Normalized startup-only argv for a `--launch` cold start. Rebuilt
@@ -206,6 +238,10 @@ impl Cli {
             v.push("--monitor".to_string());
             v.push(m.clone());
         }
+        if let Some(o) = &self.outfit {
+            v.push("--outfit".to_string());
+            v.push(o.clone());
+        }
         v
     }
 }
@@ -218,6 +254,7 @@ pub fn is_control_only(cli: &Cli) -> bool {
     !cli.launch
         && cli.assets.is_none()
         && cli.monitor.is_none()
+        && cli.outfit.is_none()
         && (cli.demo.is_none() || reaction_demo)
         && !cli.cycle_demo
         && cli.scale == 2
@@ -360,6 +397,31 @@ mod tests {
         }
         // Launch is never a control-only invocation.
         assert!(!is_control_only(&parse(&argv(&["--launch"])).unwrap()));
+    }
+
+    #[test]
+    fn outfit_parsing_and_conflicts() {
+        let c = parse(&argv(&["--outfit", "Workshop"])).unwrap();
+        assert_eq!(c.outfit.as_deref(), Some("Workshop"));
+        assert!(parse(&argv(&["--outfit", "Classic"])).is_ok());
+        assert!(parse(&argv(&["--outfit", "Studio"])).is_ok());
+        // exact case-sensitive allowlist
+        assert!(parse(&argv(&["--outfit", "workshop"])).is_err());
+        assert!(parse(&argv(&["--outfit", "Racing"])).is_err());
+        assert!(parse(&argv(&["--outfit"])).is_err());
+        // duplicates rejected
+        assert!(parse(&argv(&["--outfit", "Workshop", "--outfit", "Studio"])).is_err());
+        // conflicts with explicit --assets
+        assert!(parse(&argv(&["--outfit", "Workshop", "--assets", "/a"])).is_err());
+        assert!(parse(&argv(&["--assets", "/a", "--outfit", "Workshop"])).is_err());
+        // startup option + round-trip into launch argv
+        assert!(c.has_startup_options());
+        assert_eq!(c.startup_args(), vec!["--outfit", "Workshop"]);
+        // never control-only
+        assert!(!is_control_only(&c));
+        // allowed beside --launch, unlike control flags
+        let l = parse(&argv(&["--launch", "--outfit", "Studio"])).unwrap();
+        assert_eq!(l.startup_args(), vec!["--outfit", "Studio"]);
     }
 
     #[test]

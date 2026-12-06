@@ -9,6 +9,8 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import lib_wardrobe
 spec = importlib.util.spec_from_file_location('delivery', ROOT / 'scripts/release-control.py')
 delivery = importlib.util.module_from_spec(spec); spec.loader.exec_module(delivery)
 artifacts = Path(sys.argv[1])
@@ -43,6 +45,17 @@ for archive in desktops:
         paths = {'bin/zeron-pet', 'README.md', 'install.sh', 'THIRD_PARTY_NOTICES.md',
                  'LICENSE', 'LICENSE-ARTWORK', 'ARTWORK.md', 'TRADEMARKS.md', 'assets/v6/manifest.json'}
         paths.update('assets/v6/' + f for a in manifest['animations'].values() for f in a['frames'])
+        wardrobe_root = ROOT / 'assets/wardrobe'
+        wardrobe_packs = {}
+        if wardrobe_root.is_dir() or version.split('.')[0] == '1':
+            for look in lib_wardrobe.LOOKS:
+                wm = lib_wardrobe.load(wardrobe_root / look, look)
+                wardrobe_packs[look] = wm
+                paths.add(f'assets/wardrobe/{look}/manifest.json')
+                for a in wm['animations'].values():
+                    paths.update(f'assets/wardrobe/{look}/{f}' for f in a['frames'])
+                for spec in (wm.get('transitions') or {}).values():
+                    paths.update(f'assets/wardrobe/{look}/{f}' for f in spec['frames'])
         paths.update('licenses/' + p.relative_to(ROOT / 'third_party/rust-licenses').as_posix()
                      for p in (ROOT / 'third_party/rust-licenses').rglob('*') if p.is_file())
         if {m.name for m in members if m.isfile()} != {prefix + p for p in paths}:
@@ -60,6 +73,17 @@ for archive in desktops:
             for frame in animation['frames']:
                 if tar.extractfile(prefix + 'assets/v6/' + frame).read() != (ROOT / 'assets/v6' / frame).read_bytes():
                     raise ValueError('native frame differs from source')
+        for look, wm in wardrobe_packs.items():
+            if tar.extractfile(prefix + f'assets/wardrobe/{look}/manifest.json').read() != (wardrobe_root / look / 'manifest.json').read_bytes():
+                raise ValueError('native wardrobe manifest differs from source')
+            for animation in wm['animations'].values():
+                for frame in animation['frames']:
+                    if tar.extractfile(prefix + f'assets/wardrobe/{look}/' + frame).read() != (wardrobe_root / look / frame).read_bytes():
+                        raise ValueError('native wardrobe frame differs from source')
+            for spec in (wm.get('transitions') or {}).values():
+                for frame in spec['frames']:
+                    if tar.extractfile(prefix + f'assets/wardrobe/{look}/' + frame).read() != (wardrobe_root / look / frame).read_bytes():
+                        raise ValueError('native wardrobe transition frame differs from source')
         for name in ('LICENSE', 'LICENSE-ARTWORK', 'ARTWORK.md', 'TRADEMARKS.md'):
             if tar.extractfile(prefix + name).read() != (ROOT / name).read_bytes():
                 raise ValueError('native notice mismatch')

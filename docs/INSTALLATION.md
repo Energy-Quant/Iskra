@@ -29,6 +29,16 @@ Launch the installed executable. Do not launch an old checkout's run.sh:
 it can carry old assets. Updates use the next release's archive/installer.
 The optional panel bridge is documented in ASHELL.md.
 
+Wardrobe (1.0.0): the desktop ships three looks — Workshop, Classic and
+Studio — at the native 320 px camera. `zeron-pet --outfit Classic` picks
+a look at launch (default Workshop when the wardrobe is installed;
+`--outfit` never combines with `--assets`). The look is a launch-time
+choice: a running pet keeps its outfit until stopped and started again,
+so the plugin's desktop controls pass the selected look on start only.
+The Zeron plugin's own Outfit setting switches the in-app widget at once;
+the plugin renders a six-scene standing subset per look while the full
+43-scene packs live in the desktop companion.
+
 ### Windows (source build)
 
 The Win32 port is a portable `zeron-pet.exe`: a topmost layered window
@@ -49,6 +59,27 @@ on the monitor hosting the fullscreen window; maximized windows do not
 count. Control flags (`--status`, `--pause`, `--click-through on|off`,
 `--quit`) forward over the named pipe to the running instance, same as on
 Wayland.
+
+### Devin CLI status bridge (Windows)
+
+`zeron-pet-devin-mcp` is a second small binary that feeds the pet the
+live status of local Devin CLI/Desktop sessions instead of a Zeron
+transport. Build it with the same toolchain, then place both executables
+and the `assets/` directory in one folder. One-time setup:
+
+```powershell
+cargo +1.96.0-x86_64-pc-windows-gnullvm build --release --bin zeron-pet-devin-mcp
+# copy zeron-pet.exe, zeron-pet-devin-mcp.exe and assets\ into one folder, then:
+.\zeron-pet-devin-mcp.exe install
+```
+
+`install` merges lifecycle hook entries into the Devin config
+(`%APPDATA%\devin\config.json`) without touching other keys and is
+idempotent. From then on every session start launches the pet (single
+instance — parallel sessions share it), and the pet mirrors session
+state: working while the agent acts, a question pose on permission and
+input prompts, joy when a turn completes. Uninstall by removing the
+`zeron-pet-devin-mcp` hook entries from the config.
 
 ## Nightly channel
 

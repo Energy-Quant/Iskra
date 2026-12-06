@@ -44,6 +44,7 @@
     "live": "Live",
     "restore_clicks": "Restore clicks",
     "stop": "Stop",
-    "status": "Status"
+    "status": "Status",
+    "outfit_note": "The start button launches the helper with the outfit chosen above; a running helper keeps its look until it is stopped and started again."
   }
 }

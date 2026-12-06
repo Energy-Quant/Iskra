@@ -30,12 +30,34 @@ local anims = opt("./assets/animations")
 if type(anims) ~= "table" then
 	anims = {}
 end
+-- The 1.0.0 wardrobe edition: assets/wardrobe.luau maps each look to the
+-- six standing keys the widget consumes. Absent in legacy/custom builds.
+local wardrobes = opt("./assets/wardrobe")
+if type(wardrobes) ~= "table" or type(wardrobes.Workshop) ~= "table" then
+	wardrobes = nil
+end
 
 local show_header = zeron.setting("show_header")
 local animate = zeron.setting("animate")
 local show_usage = zeron.setting("show_usage")
 local desktop_controls = zeron.setting("desktop_controls")
 local language_setting = zeron.setting("language")
+local outfit_setting = zeron.setting("outfit")
+
+local OUTFIT_ALLOW = { Workshop = true, Classic = true, Studio = true }
+
+-- The selected wardrobe look; anything off the allowlist (an edited or
+-- legacy settings store) reads as the default Workshop, never as art.
+local function current_outfit(): string
+	if wardrobes == nil then
+		return "Workshop"
+	end
+	local v = outfit_setting and outfit_setting:get() or nil
+	if type(v) == "string" and OUTFIT_ALLOW[v] then
+		return v
+	end
+	return "Workshop"
+end
 
 -- Per-provider visibility, keyed by canonical provider id (the settings
 -- are usage_codex / usage_devin / usage_opencode / usage_claude_code).
@@ -114,9 +136,25 @@ local function Pet(props: any): Node
 	end)
 	pcall(ui.on_cleanup, stop_alt)
 	return ui.presence(function(): string
-		return model.anim_key(props.status(), alt:get() % 2 == 1)
-	end, function(key: string): Node
-		local a = anims[key]
+		-- The outfit is part of the key so switching looks rebuilds the
+		-- widget on the new art. In the wardrobe the laptop is honest
+		-- work; the solder alternate is never swapped in arbitrarily.
+		local key = model.anim_key(props.status(), wardrobes == nil and alt:get() % 2 == 1)
+		return model.presence_key(if wardrobes ~= nil then current_outfit() else nil, key)
+	end, function(presence_key: string): Node
+		local key = presence_key
+		local a = nil
+		local look, anim = string.match(presence_key, "^([^:]+):(.+)$")
+		if wardrobes ~= nil and look ~= nil and anim ~= nil then
+			local pack = wardrobes[look]
+			if type(pack) == "table" then
+				a = pack[anim]
+			end
+			key = anim
+		end
+		if a == nil then
+			a = anims[key]
+		end
 		if type(a) ~= "table" or type(a.frames) ~= "table" or #a.frames == 0 then
 			-- Art not packaged yet (or an animation the build lacks):
 			-- hold the space, draw nothing.
@@ -395,7 +433,17 @@ local desktop_pending_box = ui.state("iskra.desktop.pending", false)
 local desktop_result_box = ui.state("iskra.desktop.result", nil :: any)
 
 local desktop_run = model.command_runner(function(action: string): any
-	return zeron.run("zeron-pet", model.DESKTOP_COMMANDS[action], { timeout = model.DESKTOP_TIMEOUT })
+	local args = model.DESKTOP_COMMANDS[action]
+	if action == "start" and wardrobes ~= nil then
+		-- The look is a launch-time choice of the helper: it is passed
+		-- on start only, and a running helper changes outfit by restart.
+		-- Legacy/custom setups have no outfit selector and keep the
+		-- helper's plain start arguments.
+		args = table.clone(args)
+		table.insert(args, "--outfit")
+		table.insert(args, current_outfit())
+	end
+	return zeron.run("zeron-pet", args, { timeout = model.DESKTOP_TIMEOUT })
 end, function(state: any)
 	desktop_pending_box:set(state.kind == "running")
 	if state.kind == "done" then
@@ -469,6 +517,7 @@ local function desktop_section(): Node
 			color = "$text.secondary",
 		},
 		ui.text { i18n.t("desktop.hint"), text_size = "$font.size.xs", color = "$text.tertiary" },
+		ui.text { i18n.t("desktop.outfit_note"), text_size = "$font.size.xs", color = "$text.tertiary" },
 	}
 end
 
@@ -480,7 +529,7 @@ local function page_content(): Node
 		items = "center",
 		gap = "$space.2",
 		w_full = true,
-		Pet { size = 160, status = worst },
+		Pet { size = if wardrobes ~= nil then 320 else 160, status = worst },
 		ui.text {
 			function(): string
 				if next(zeron.sessions()) == nil then
