@@ -20,9 +20,12 @@ fn pet_binary() -> PathBuf {
 
 const POLL: Duration = Duration::from_secs(2);
 const CMD_TIMEOUT: Duration = Duration::from_secs(3);
+/// Outfit switches decode the target wardrobe pack in the running pet:
+/// hundreds of PNGs on a busy CPU do not fit the fast-control timeout.
+const OUTFIT_TIMEOUT: Duration = Duration::from_secs(6);
 const MAX_OUT: usize = 8192;
 
-const ACTIONS: [&str; 8] = [
+const ACTIONS: [&str; 11] = [
     "start",
     "stop",
     "toggle",
@@ -31,6 +34,9 @@ const ACTIONS: [&str; 8] = [
     "click-through-on",
     "click-through-off",
     "live",
+    "outfit-workshop",
+    "outfit-classic",
+    "outfit-studio",
 ];
 
 /// Pure mapping to installed companion controls; only toggle needs a status read.
@@ -43,6 +49,9 @@ fn action_args(action: &str) -> Option<Vec<&'static str>> {
         "live" => vec!["--live"],
         "click-through-on" => vec!["--click-through", "on"],
         "click-through-off" => vec!["--click-through", "off"],
+        "outfit-workshop" => vec!["--set-outfit", "Workshop"],
+        "outfit-classic" => vec!["--set-outfit", "Classic"],
+        "outfit-studio" => vec!["--set-outfit", "Studio"],
         _ => return None,
     })
 }
@@ -194,7 +203,14 @@ fn do_action(action: &str) -> bool {
             None => do_action("start"),
         },
         _ => match action_args(action) {
-            Some(args) => run_cmd(pet_binary(), &args, CMD_TIMEOUT).0,
+            Some(args) => {
+                let timeout = if action.starts_with("outfit-") {
+                    OUTFIT_TIMEOUT
+                } else {
+                    CMD_TIMEOUT
+                };
+                run_cmd(pet_binary(), &args, timeout).0
+            }
             None => false,
         },
     }
@@ -319,6 +335,18 @@ mod tests {
         );
         assert_eq!(action_args("start"), Some(vec!["--launch"]));
         assert_eq!(action_args("toggle"), None);
+        assert_eq!(
+            action_args("outfit-workshop"),
+            Some(vec!["--set-outfit", "Workshop"])
+        );
+        assert_eq!(
+            action_args("outfit-classic"),
+            Some(vec!["--set-outfit", "Classic"])
+        );
+        assert_eq!(
+            action_args("outfit-studio"),
+            Some(vec!["--set-outfit", "Studio"])
+        );
     }
 
     // These two spawn /bin/sh fixtures — unix-only by construction.
