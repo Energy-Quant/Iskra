@@ -332,7 +332,8 @@ fn install_config(self_exe: &std::path::Path, path: &std::path::Path) -> Result<
                 path.display()
             )
         })?,
-        Err(_) => json!({}),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
     if !cfg.is_object() {
         return Err(format!("{}: config root is not an object", path.display()));
@@ -691,6 +692,24 @@ mod tests {
         assert!(install_config(&shim(), &path).is_err());
         // Untouched.
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json{");
+    }
+
+    #[test]
+    fn install_config_preserves_non_utf8_file() {
+        let path = state_fixture().join("config.json");
+        let original = b"{\xff}";
+        std::fs::write(&path, original).unwrap();
+        assert!(install_config(&shim(), &path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(!path.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn install_config_initializes_missing_file() {
+        let path = state_fixture().join("config.json");
+        install_config(&shim(), &path).unwrap();
+        let cfg: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert!(!hook_commands(&cfg["hooks"], "SessionStart").is_empty());
     }
 
     #[test]
