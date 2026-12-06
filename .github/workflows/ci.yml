@@ -43,8 +43,60 @@ jobs:
     needs: [policy]
     if: needs.policy.outputs.sync_skip != 'true'
     uses: ./.github/workflows/linux.yml
-  portable:
+  native-windows:
     needs: [policy]
+    if: needs.policy.outputs.sync_skip != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build and check the native Windows companion
+        run: |
+          # Adding only the target to the runner's MSVC host omits the MinGW link libraries.
+          channel=$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          toolchain="${channel}-x86_64-pc-windows-gnullvm"
+          rustup toolchain install "$toolchain" --profile minimal
+          cargo "+$toolchain" build --release --locked --target x86_64-pc-windows-gnullvm --bin zeron-pet
+          cargo "+$toolchain" test --release --locked --target x86_64-pc-windows-gnullvm --test shipped_wardrobe -- --ignored
+          python scripts/managed-packages.py build windows target/x86_64-pc-windows-gnullvm/release/zeron-pet.exe dist/managed
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: iskra-managed-windows
+          path: dist/managed/
+          if-no-files-found: error
+  reference:
+    name: Signing reference (unsigned)
+    needs: [policy, linux, native-windows]
+    if: needs.policy.outputs.sync_skip != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: iskra-managed-*
+          path: dist/managed
+          merge-multiple: true
+      - run: |
+          python3 scripts/build-plugin.py --wait 0 --output dist/reference
+          python3 scripts/managed-packages.py pin dist/managed dist/reference/iskra-*
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: iskra-unsigned-plugin-${{ github.run_id }}
+          path: dist/reference/
+          if-no-files-found: error
+          retention-days: 7
+  portable:
+    needs: [policy, linux, native-windows]
     if: needs.policy.outputs.sync_skip != 'true'
     name: Portable (${{ matrix.platform }})
     strategy:
@@ -73,12 +125,18 @@ jobs:
       - run: |
           python -m unittest discover -s scripts/tests -p test_portable.py
           python -m unittest discover -s scripts/tests -p test_promotion.py
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: iskra-managed-*
+          path: dist/managed
+          merge-multiple: true
       - name: Build portable plugin staging and avatar toolkit
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           python scripts/build-plugin.py --wait 0 --output dist/staging
           version="$(python -c 'import json; print(json.load(open("plugin/iskra/zeron-plugin.json", encoding="utf-8"))["version"])')"
+          python scripts/managed-packages.py pin dist/managed "dist/staging/iskra-$version"
           python scripts/package-portable.py --source "dist/staging/iskra-$version" --output "dist/packages/iskra-plugin-UNSIGNED-$PLATFORM.zip"
           python scripts/prepare-toolkit.py dist/toolkit
           python scripts/package-portable.py --source dist/toolkit --output "dist/packages/iskra-avatar-tools-$PLATFORM.zip"
@@ -90,7 +148,7 @@ jobs:
           retention-days: 14
   contents:
     name: Artifact contract
-    needs: [policy, linux, portable]
+    needs: [policy, linux, native-windows, reference, portable]
     if: needs.policy.outputs.sync_skip != 'true'
     runs-on: ubuntu-24.04
     steps:
@@ -104,7 +162,7 @@ jobs:
   gate:
     name: CI Gate
     if: always() && needs.policy.outputs.sync_skip != 'true'
-    needs: [policy, linux, portable, contents]
+    needs: [policy, linux, native-windows, reference, portable, contents]
     runs-on: ubuntu-24.04
     steps:
       - env:

@@ -9,10 +9,12 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 REPO = 'Energy-Quant/Iskra'
 
 
@@ -102,6 +104,9 @@ def main():
         root = Path(temp)
         gh('run', 'download', str(args.run), '--repo', REPO, '--dir', str(root / 'artifacts'))
         unsigned = next((root / 'artifacts').rglob('iskra-*/zeron-plugin.json')).parent
+        spec = importlib.util.spec_from_file_location('managed', ROOT / 'scripts/managed-packages.py')
+        managed = importlib.util.module_from_spec(spec); spec.loader.exec_module(managed)
+        managed.pin(root / 'artifacts', unsigned, check_only=True)
         reference = {p.relative_to(unsigned).as_posix(): p.read_bytes() for p in unsigned.rglob('*') if p.is_file()}
         archives = list((root / 'artifacts').rglob('iskra-plugin-UNSIGNED-*.zip'))
         if {p.name for p in archives} != {f'iskra-plugin-UNSIGNED-{p}.zip' for p in ('linux', 'windows', 'macos')}:
@@ -127,6 +132,9 @@ def main():
         if release and release['target_commitish'] != run['head_sha']:
             raise ValueError('candidate targets another commit; choose a new version')
         delivery = root / 'delivery'; delivery.mkdir()
+        for name in [managed.asset_name(p, version) for p in managed.PLATFORMS] + [
+                f'{managed.BOOTSTRAP}-{managed.ABI}-py3-none-any.whl']:
+            shutil.copy2(managed.unique(root / 'artifacts', name), delivery / name)
         for path in (root / 'artifacts').rglob('*'):
             if path.is_file() and (path.name.endswith('.tar.gz') or path.name.startswith('iskra-avatar-tools-') or path.name == 'zeron-pet-bar-linux-x86_64'):
                 shutil.copy2(path, delivery / path.name)
@@ -152,14 +160,14 @@ def main():
             for platform in ('linux', 'windows', 'macos'):
                 wrapper = root / ('wrapper-' + platform); wrapper.mkdir()
                 shutil.copyfile(package, wrapper / package.name)
-                (wrapper / 'INSTALL.txt').write_text('Install the .zeron-plugin in Zeron Settings > Plugins. Review permissions. Desktop companion is Linux-only.\n', encoding='utf-8', newline='\n')
+                (wrapper / 'INSTALL.txt').write_text('Install the .zeron-plugin in Zeron Settings > Plugins. Review permissions. Optional desktop: Linux/Wayland or Windows x86_64. See docs/INSTALLATION.md for managed updates.\n', encoding='utf-8', newline='\n')
                 portable.package(wrapper, delivery / f'iskra-plugin-{platform}.zip')
         import hashlib
         (delivery / 'SHA256SUMS').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(delivery.iterdir()) if p.is_file()))
         notes = root / 'NOTES.md'
         notes.write_text(f'Source: {run["head_sha"]}\nCI: {run["html_url"]}\n\n' +
                          ('UNSIGNED developer preview. Not an installable signed Zeron plugin.\n' if args.operation == 'nightly' else
-                          'Plugin and avatar tools: Windows, macOS, Linux. Native desktop: Linux/Wayland x86_64 only.\nAuthor signing remains local; CI verifies the Ed25519 signature and exact reviewed payload.\n'))
+                          'Plugin and avatar tools: Windows, macOS, Linux. Native desktop: Linux/Wayland and Windows x86_64. The signed plugin pins both native ZIPs.\nAuthor signing remains local; CI verifies the Ed25519 signature and exact reviewed payload.\n'))
         release_notes = ROOT / 'docs/releases' / (version + '.md')
         if args.operation != 'nightly' and release_notes.is_file():
             notes.write_text(release_notes.read_text(encoding='utf-8') + '\n\n' + notes.read_text(encoding='utf-8'), encoding='utf-8')

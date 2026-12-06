@@ -49,7 +49,7 @@ repo `.cargo/config.toml` already pins `rust-lld` + `crt-static`:
 
 ```powershell
 rustup toolchain install 1.96.0-x86_64-pc-windows-gnullvm
-cargo +1.96.0-x86_64-pc-windows-gnullvm build --release \
+cargo +1.96.0-x86_64-pc-windows-gnullvm build --release `
   --target x86_64-pc-windows-gnullvm
 ```
 
@@ -73,6 +73,11 @@ cargo +1.96.0-x86_64-pc-windows-gnullvm build --release --bin zeron-pet-devin-mc
 .\zeron-pet-devin-mcp.exe install
 ```
 
+The Windows build is a candidate verified by cross-compile gates and CI —
+local Linux testing covers the shared logic only, never the Win32 runtime.
+Installing or updating never restarts a running pet; it keeps its version
+until stopped and started again.
+
 `install` merges lifecycle hook entries into the Devin config
 (`%APPDATA%\devin\config.json`) without touching other keys and is
 idempotent. From then on every session start launches the pet (single
@@ -80,6 +85,48 @@ instance — parallel sessions share it), and the pet mirrors session
 state: working while the agent acts, a question pose on permission and
 input prompts, joy when a turn completes. Uninstall by removing the
 `zeron-pet-devin-mcp` hook entries from the config.
+
+## Managed desktop updates (opt-in, 1.0.1+)
+
+The signed plugin pins exact SHA-256 hashes of the platform companion
+ZIPs. Managed updates verify, install and dispatch that exact package
+through the `iskra-companion` manager — a standard-library-only helper
+needing **Python 3.11+ as a one-time dependency**. The native desktop
+itself has no Python or Rust requirement: the standalone ZIPs run
+`bin/zeron-pet` (Linux) or `bin\zeron-pet.exe` (Windows) directly, and
+this manager is only for the managed update path.
+
+One-time bootstrap from the release wheel (not published on PyPI):
+
+```
+# verify the wheel against the release SHA256SUMS first, then:
+pipx install ./iskra_companion_manager-1.0.0-py3-none-any.whl
+# or: python -m pip install --no-deps ./iskra_companion_manager-1.0.0-py3-none-any.whl
+```
+
+Install it into a PATH-visible environment once; there is nothing to
+update in `~/.local/bin` afterwards. Then turn on **Managed desktop
+updates** in the plugin's Desktop section. The plugin syncs the pinned
+package once at load and when the switch is flipped on — never on a
+timer — and the desktop buttons dispatch through the manager:
+
+```
+iskra-companion run --launch --outfit Studio   # manual start, highest installed version
+iskra-companion sync 1.0.1 <linux-sha> <windows-sha>   # what the plugin runs
+```
+
+The manager downloads only the fixed release URL for the exact pinned
+version, verifies the archive against the plugin's signed pin (never a
+downloaded checksum), and extracts into immutable versioned directories
+under `${XDG_DATA_HOME:-~/.local/share}/iskra/companions` (Linux) or
+`%LOCALAPPDATA%\Iskra\companions` (Windows). Failed downloads or hash
+mismatches keep the previous install; controls other than start never
+touch the network, so stopping a running pet works offline. Managed mode
+does not replace or restart a manually installed `zeron-pet` symlink or
+an already running process, and turning the switch off returns to the
+unmanaged path exactly as before. Until the stable release is published,
+development smoke tests use locally unpacked ZIPs; the fixed release URL
+resolves only after publication.
 
 ## Nightly channel
 

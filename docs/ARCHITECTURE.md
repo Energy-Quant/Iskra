@@ -2,7 +2,7 @@
 
 Iskra has two independent components. The native Zeron plugin runs Luau
 inside the host's permission sandbox. The optional Rust desktop companion
-uses GTK4 and gtk4-layer-shell on Linux/Wayland. Either works without the
+uses GTK4 and gtk4-layer-shell on Linux/Wayland, or the Win32 layered-window port on Windows x86_64. Either works without the
 other; explicit plugin buttons can run the installed companion only after
 the person grants Zeron's `commands` permission.
 
@@ -24,7 +24,7 @@ HUD surfaces. `launcher.rs` handles detached `--launch` requests.
 Semantic precedence is disconnected, awaiting input, error, working,
 newly completed unseen result, unknown, idle. Awaiting input shows a
 question; a new error shows anger for six seconds then sadness; working
-alternates laptop/soldering props; new completion shows joy. Display-only
+always uses the laptop loop for real work in the 1.0 wardrobe (the solder alternate only in explicit demos); completion shows joy. Display-only
 reactions and pose overrides do not rewrite semantic status.
 
 `usage.rs` reads Zeron's normalized usage cache. A bounded read-only
@@ -33,7 +33,7 @@ unhealthy. It does not start model turns or change the account.
 
 ## Assets and packaging
 
-The public snapshot contains V6 manifest-referenced runtime PNGs only,
+The public snapshot contains V6 plus the three wardrobe packs' manifest-referenced runtime PNGs only,
 plus the original Raspberry Flame badge and README hero. `assets.rs`
 validates and hot-reloads manifests. The generic preparation tool remains
 available for new source sheets; historical sheets are not distributed.

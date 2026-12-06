@@ -74,3 +74,14 @@ clearance:
   no rights in third-party marks are granted or implied. See
   [`TRADEMARKS.md`](TRADEMARKS.md); excluded historical uses require separate review before redistribution
   as described in `docs/LICENSE_AUDIT.md`.
+
+## README media and the ember
+
+`docs/media/wardrobe-idle.gif` and `docs/media/limits-ember.gif` are
+deterministic renders by `scripts/build-wardrobe-previews.py` from the
+canonical wardrobe manifests and the four ember poses — derivatives of
+the same CC BY 4.0 artwork, no new characters or third-party material.
+`plugin/iskra/hud/ember-0..3.png` are original Iskra project assets (the
+decorative raspberry ember) under the same artwork license, shared by the
+Linux HUD, the plugin and those media. `limits-ember.gif` is a schematic
+fixture: its gauge values are invented placeholders, not real usage.

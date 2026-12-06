@@ -33,7 +33,7 @@
   },
   "desktop": {
     "title": "桌面宠物",
-    "hint": "这些按钮以你的身份在本机运行 zeron-pet（Linux/Wayland 助手）。如果尚未安装，打包版伴侣程序的 install.sh 会把 zeron-pet 加入 PATH——仅构建（cargo build / ./run.sh）不会。宠物是独立程序：关闭本插件它仍会继续运行，其自身的 --status 输出才是真实状态。",
+    "hint": "这些按钮以你的身份在本机运行 zeron-pet（Linux/Wayland 助手）。如果尚未安装，打包版伴侣程序的 install.sh 会把 zeron-pet 加入 PATH——仅构建（cargo build / ./run.sh）不会。宠物是独立程序：关闭本插件它仍会继续运行，其自身的 --status 输出才是真实状态。 开启管理式更新后，这些按钮将改为通过经过验证的 iskra-companion 管理器运行（Linux 或 Windows）。",
     "never": "尚未运行任何命令。",
     "running": "运行中…",
     "exit": "退出码 {code}",
@@ -45,6 +45,11 @@
     "restore_clicks": "恢复点击",
     "stop": "停止",
     "status": "状态",
-    "outfit_note": "“启动”按钮会以上面选择的服装启动助手；已在运行的助手保持当前外观，直到停止后重新启动。"
+    "outfit_note": "“启动”按钮会以上面选择的服装启动助手；已在运行的助手保持当前外观，直到停止后重新启动。",
+    "managed_missing": "管理式更新已开启，但此包中没有锁定的桌面伙伴签署信息。",
+    "sync_running": "正在验证锁定的桌面伙伴包…",
+    "sync_ready": "桌面伙伴 {version} 已验证并安装。",
+    "sync_failed": "桌面伙伴更新失败：{why}",
+    "sync_hint": "管理式更新需要一次性安装 iskra-companion 助手（Python 3.11+）：pipx install iskra_companion_manager-1.0.0-py3-none-any.whl 或 python -m pip install --no-deps iskra_companion_manager-1.0.0-py3-none-any.whl。"
   }
 }

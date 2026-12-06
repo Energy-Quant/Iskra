@@ -27,6 +27,22 @@ const NAMESPACE: &str = "zeron-pet";
 /// never cover Iskra's artwork.
 const HUD_NAMESPACE: &str = "zeron-pet-hud";
 
+/// The four ember poses, embedded at compile time from the checked-in
+/// sprites shared with the plugin and the docs media.
+fn ember_textures() -> [gdk::Texture; 4] {
+    const P0: &[u8] = include_bytes!("../plugin/iskra/hud/ember-0.png");
+    const P1: &[u8] = include_bytes!("../plugin/iskra/hud/ember-1.png");
+    const P2: &[u8] = include_bytes!("../plugin/iskra/hud/ember-2.png");
+    const P3: &[u8] = include_bytes!("../plugin/iskra/hud/ember-3.png");
+    [P0, P1, P2, P3].map(|bytes| {
+        let loader = gtk4::gdk_pixbuf::PixbufLoader::new();
+        loader.write(bytes).expect("embedded ember png");
+        loader.close().expect("embedded ember png");
+        let pixbuf = loader.pixbuf().expect("embedded ember pixbuf");
+        gdk::Texture::for_pixbuf(&pixbuf)
+    })
+}
+
 struct Ui {
     window: gtk4::ApplicationWindow,
     raw_window: *mut c_void,
@@ -52,6 +68,9 @@ struct Ui {
     open_chat: Rc<dyn Fn(&str)>,
     /// Subscription gauges inside the badge (Devin row, Codex row).
     usage: [UsageRow; 2],
+    /// Decorative ember in the usage separator row; pure ornament.
+    ember: gtk4::Image,
+    ember_textures: [gdk::Texture; 4],
 }
 
 /// One provider's two compact gauges inside the badge.
@@ -585,9 +604,28 @@ fn build_ui(
     // matter how small the sprite frame is.
     let compact = usage_compact(HUD_WIDTH);
     let cell_w = usage_cell_width(HUD_WIDTH);
-    let usage_sep = gtk4::Separator::new(gtk4::Orientation::Horizontal);
-    usage_sep.add_css_class("usage-sep");
-    badge.append(&usage_sep);
+    // The usage separator carries the decorative ember: one fixed 14 px
+    // image centered between two horizontally expanding separators.
+    let usage_sep_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    let sep_left = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+    sep_left.add_css_class("usage-sep");
+    sep_left.set_hexpand(true);
+    sep_left.set_valign(gtk4::Align::Center);
+    let sep_right = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+    sep_right.add_css_class("usage-sep");
+    sep_right.set_hexpand(true);
+    sep_right.set_valign(gtk4::Align::Center);
+    let ember_textures = ember_textures();
+    let ember = gtk4::Image::new();
+    ember.set_size_request(14, 14);
+    ember.set_accessible_role(gtk4::AccessibleRole::Presentation);
+    ember.set_can_focus(false);
+    ember.set_can_target(false);
+    ember.set_paintable(Some(&ember_textures[0]));
+    usage_sep_row.append(&sep_left);
+    usage_sep_row.append(&ember);
+    usage_sep_row.append(&sep_right);
+    badge.append(&usage_sep_row);
     let usage = [
         usage_row_widget("Devin", "D", "p-devin", cell_w, compact),
         usage_row_widget("Codex", "C", "p-codex", cell_w, compact),
@@ -675,6 +713,8 @@ fn build_ui(
         ct_btn,
         open_chat,
         usage,
+        ember,
+        ember_textures,
     });
 
     // ---- Gestures ------------------------------------------------------
@@ -879,8 +919,65 @@ fn apply_control(
     }
 }
 
+/// Is APP_ID owned on the session bus right now? Control-only
+/// invocations probe this BEFORE creating any GApplication: a
+/// cold-start `--status` racing the real pet must never register the
+/// primary name itself, or the actual startup would forward into a
+/// process that exits immediately. No auto-start, bounded at 750ms.
+pub(crate) fn probe_primary_owner() -> Result<bool, String> {
+    let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .map_err(|e| format!("cannot connect to the session bus: {e}"))?;
+    let reply = conn
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            Some(&(APP_ID,).to_variant()),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            750,
+            gio::Cancellable::NONE,
+        )
+        .map_err(|e| format!("NameHasOwner failed: {e}"))?;
+    reply
+        .get::<(bool,)>()
+        .map(|(owned,)| owned)
+        .ok_or_else(|| "NameHasOwner reply was not a boolean".to_string())
+}
+
+/// The application object for this invocation. Control-only calls are
+/// pure launchers: IS_LAUNCHER means they forward to the running
+/// primary but never claim the name themselves. Real startups are
+/// unchanged HANDLES_COMMAND_LINE primaries.
+pub(crate) fn application_flags(control_only: bool) -> gio::ApplicationFlags {
+    if control_only {
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::IS_LAUNCHER
+    } else {
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE
+    }
+}
+
+pub(crate) fn build_application(control_only: bool) -> gtk4::Application {
+    gtk4::Application::new(Some(APP_ID), application_flags(control_only))
+}
+
 pub fn run(cli: Cli) -> i32 {
-    let app = gtk4::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    let control = cli::is_control_only(&cli);
+    if control {
+        match probe_primary_owner() {
+            Ok(true) => {}
+            Ok(false) => {
+                println!("zeron-pet: not running");
+                return 1;
+            }
+            Err(e) => {
+                eprintln!("zeron-pet: {e}");
+                return 2;
+            }
+        }
+    }
+    let app = build_application(control);
 
     let start_cfg = Rc::new(RefCell::new(cli));
     let shared: Rc<RefCell<Option<Rc<RefCell<Shared>>>>> = Rc::new(RefCell::new(None));
@@ -1041,6 +1138,8 @@ pub fn run(cli: Cli) -> i32 {
             usage::spawn_cache_reader(usage::cache_path(), tx_u, stop.clone());
             let last_usage = Rc::new(RefCell::new(usage::UsageSnapshot::unavailable("missing")));
             let ui3 = ui.clone();
+            let sh3 = sh.clone();
+            let ember_phase = Rc::new(std::cell::Cell::new(0usize));
             glib::timeout_add_local(Duration::from_millis(250), move || {
                 let mut newest = None;
                 for s in rx_u.try_iter() {
@@ -1052,6 +1151,17 @@ pub fn run(cli: Cli) -> i32 {
                         render_usage(&ui3, &s);
                         *last = s;
                     }
+                }
+                // The ember is the only animation here: it freezes with the
+                // pet's own pause/hide, off-screen mapping and the system
+                // reduced-animation setting, and only its paintable changes.
+                if ui3.ember.is_mapped()
+                    && sh3.borrow().visual_playing()
+                    && ui3.ember.settings().is_gtk_enable_animations()
+                {
+                    let next = (ember_phase.get() + 1) % 4;
+                    ember_phase.set(next);
+                    ui3.ember.set_paintable(Some(&ui3.ember_textures[next]));
                 }
                 glib::ControlFlow::Continue
             });
@@ -1736,6 +1846,98 @@ mod tests {
         g.reconcile_visual("floor_idle".to_string());
         assert!(g.bridge.is_none(), "transitions are a V3 feature");
         assert_eq!(g.current_anim, "floor_idle");
+    }
+
+    // ---- cold-start control race (1.0.x fix) --------------------------
+
+    #[test]
+    fn control_only_flags_are_launcher() {
+        use crate::desktop::application_flags;
+        let ctl = application_flags(true);
+        assert!(ctl.contains(gio::ApplicationFlags::IS_LAUNCHER));
+        assert!(ctl.contains(gio::ApplicationFlags::HANDLES_COMMAND_LINE));
+        let primary = application_flags(false);
+        assert!(!primary.contains(gio::ApplicationFlags::IS_LAUNCHER));
+        // --outfit Studio is a startup option, not a control.
+        let outfit = crate::cli::parse(&["--outfit".into(), "Studio".into()]).unwrap();
+        assert!(!crate::cli::is_control_only(&outfit));
+        assert!(crate::cli::is_control_only(
+            &crate::cli::parse(&["--status".into()]).unwrap()
+        ));
+    }
+
+    /// Core race regression on a PRIVATE session bus: a launcher-mode
+    /// registration (every control-only call) must never own the primary
+    /// name, while a real primary registration does. Re-executes this
+    /// test binary inside dbus-run-session; skipped when unavailable.
+    #[test]
+    fn control_only_never_claims_primary_name() {
+        if std::env::var("ISKRA_PRIVATE_DBUS_CHILD").is_err() {
+            let exe = std::env::current_exe().unwrap();
+            let out = std::process::Command::new("dbus-run-session")
+                .arg("--")
+                .arg(&exe)
+                .arg("control_only_never_claims_primary_name")
+                .arg("--nocapture")
+                .env("ISKRA_PRIVATE_DBUS_CHILD", "1")
+                .output();
+            let Ok(o) = out else { return }; // no dbus-run-session: skip
+            let report = String::from_utf8_lossy(&o.stdout);
+            assert!(
+                o.status.success() && report.contains("1 passed"),
+                "private-bus child failed or ran vacuously: {report} {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+            return;
+        }
+        let probe = |name: &str| -> bool {
+            let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
+            conn.call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&(name,).to_variant()),
+                None,
+                gio::DBusCallFlags::NO_AUTO_START,
+                750,
+                gio::Cancellable::NONE,
+            )
+            .unwrap()
+            .get::<(bool,)>()
+            .unwrap()
+            .0
+        };
+        // Nothing owns the name on a fresh private bus.
+        assert!(!probe(crate::desktop::APP_ID));
+        assert!(!crate::desktop::probe_primary_owner().unwrap());
+        // A control-only (launcher) registration must NOT claim it —
+        // this is the exact cold-start race regression.
+        let launcher = gio::Application::new(
+            Some(crate::desktop::APP_ID),
+            crate::desktop::application_flags(true),
+        );
+        // With no owner the launcher cannot even register (nothing to
+        // forward to) — the point is what it never does either way:
+        // claim the slot.
+        let _ = launcher.register(gio::Cancellable::NONE);
+        assert!(
+            !probe(crate::desktop::APP_ID),
+            "control-only launcher claimed the primary slot"
+        );
+        drop(launcher);
+        // Positive control + reproduction of the pre-fix mechanics: a
+        // plain HANDLES_COMMAND_LINE registration (what control-only
+        // calls used before) DOES claim the name on an empty bus.
+        let primary = gio::Application::new(
+            Some(crate::desktop::APP_ID),
+            crate::desktop::application_flags(false),
+        );
+        primary.register(gio::Cancellable::NONE).unwrap();
+        assert!(
+            probe(crate::desktop::APP_ID),
+            "plain-flag registration did not claim the name — probe broken?"
+        );
     }
 
     #[test]

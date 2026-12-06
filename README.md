@@ -1,13 +1,22 @@
 # Iskra ✦
 
-<img src="assets/wardrobe/Workshop/frames/standing_idle/00.png" alt="Iskra in Workshop" width="180"> <img src="assets/wardrobe/Classic/frames/standing_idle/00.png" alt="Iskra in Classic" width="180"> <img src="assets/wardrobe/Studio/frames/standing_idle/00.png" alt="Iskra in Studio" width="180">
-
 The tiny raspberry flame that lives inside [Zeron](https://zeron.sh).
 
 She shows agent status, keeps your usage cache warm, and — if you let her —
 sets up camp on your Linux desktop. She watches the build so you don't have
 to. Glaring at red CI is a personality trait, not a repair strategy — but it
 does pair nicely with the `wall_right_sadness` animation set.
+
+![Workshop, Classic and Studio standing idle, side by side at their real playback tempo](docs/media/wardrobe-idle.gif)
+
+*The three 1.0 looks idling at their honest frame timing. The widget renders
+a six-scene standing subset per look and switches outfit instantly in
+Settings; the desktop picks the look up on its next start.*
+
+![Schematic fixture of the usage gauges with the decorative ember](docs/media/limits-ember.gif)
+
+*Schematic fixture, not a screenshot: sample numbers, and only the flame
+moves.*
 
 ## What she does
 
@@ -26,8 +35,11 @@ She doesn't fix your CI. She *comments* on it. Emotionally.
 or select its signed `.zeron-plugin` file. Review the author and permissions —
 Iskra reads status, she doesn't sign anything herself.
 
-The plugin/avatar tools are portable. The native release package is for
-Linux/Wayland x86_64; Windows has a separate source build.
+The 1.0.1 candidate keeps the Linux/Wayland tarball and adds Linux and
+Windows x86_64 companion ZIPs. Windows desktop testing is pending a
+contributor. Managed updates are off by default; after a one-time manager
+install the signed plugin pins the exact ZIP. A running pet is never
+restarted. Older stable releases may not carry this feature.
 [Full installation guide](docs/INSTALLATION.md) ·
 [Desktop & ashell](docs/ASHELL.md) · [Make your avatar](docs/AVATARS.md)
 

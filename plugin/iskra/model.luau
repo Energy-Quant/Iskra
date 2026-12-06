@@ -400,6 +400,74 @@ M.DESKTOP_COMMANDS = {
 }
 M.DESKTOP_TIMEOUT = 12
 
+-- Managed desktop updates: the signed plugin pins exact companion ZIP
+-- hashes in assets/desktop-lock.luau (written at package time), and the
+-- iskra-companion manager — a one-time Python helper on PATH — verifies,
+-- installs and dispatches them. Managed mode never falls back to a
+-- manually installed zeron-pet: that unmanaged path exists only while
+-- the desktop_auto_update setting is off.
+M.MANAGED_PROGRAM = "iskra-companion"
+M.MANAGED_TIMEOUT = 240
+
+-- managed_lock(raw): the pinned lock table or nil. Anything malformed
+-- is absent, never partially trusted — the manager re-validates anyway.
+function M.managed_lock(raw)
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local v, l, w = raw.version, raw.linux, raw.windows
+	local function hash(x)
+		return type(x) == "string" and #x == 64 and x:match("^[0-9a-f]+$") ~= nil
+	end
+	if type(v) ~= "string" or v:match("^%d+%.%d+%.%d+$") == nil or not hash(l) or not hash(w) then
+		return nil
+	end
+	return { version = v, linux = l, windows = w }
+end
+
+-- sync_result(result, version): zeron.run resolves its promise with
+-- { status, stdout, stderr } even for a nonzero exit — only a numeric
+-- status of exactly 0 is a verified install. Anything else is a visible
+-- failure with trimmed, capped stderr (or the bare exit status).
+function M.sync_result(result, version)
+	if type(result) == "table" and type(result.status) == "number" and result.status == 0 then
+		return { kind = "done", version = version }
+	end
+	if type(result) == "table" then
+		local err = nil
+		if type(result.stderr) == "string" then
+			err = string.match(result.stderr, "^%s*(.-)%s*$")
+		end
+		if err ~= nil and err ~= "" then
+			if #err > 240 then
+				err = string.sub(err, 1, 240)
+			end
+			return { kind = "failed", err = err }
+		end
+		if type(result.status) == "number" then
+			return { kind = "failed", err = "exit " .. result.status }
+		end
+	end
+	return { kind = "failed", err = "exit ?" }
+end
+
+-- sync_args(lock): verify/download/install the exact pinned package.
+-- The manager never starts the pet on sync.
+function M.sync_args(lock)
+	return { "sync", lock.version, lock.linux, lock.windows }
+end
+
+-- exec_args(lock, pet_args): dispatch one whitelisted pet control
+-- through the manager without a shell; the manager ensures the exact
+-- package for a start and never touches the network for the rest.
+function M.exec_args(lock, pet_args)
+	local out = { "exec", lock.version, lock.linux, lock.windows, "--" }
+	for _, a in ipairs(pet_args) do
+		out[#out + 1] = a
+	end
+	return out
+end
+
 -- command_runner(run, apply): the desktop buttons' click guard. The
 -- "one command at a time" lock lives inside the runner itself, so it
 -- survives UI rebuilds (a language change, a page remount): a second
