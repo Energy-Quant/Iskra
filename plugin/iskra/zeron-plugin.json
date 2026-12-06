@@ -1,7 +1,7 @@
 {
   "id": "iskra",
   "name": "Iskra",
-  "version": "0.2.2",
+  "version": "1.0.0",
   "description": "Iskra in Zeron: an animated companion mirroring chat status, agent usage as Zeron last read it, and opt-in controls for the separate zeron-pet desktop helper.",
   "icon": "icon.svg",
   "entry": "init.luau",
@@ -35,6 +35,29 @@
       "section": "Companion"
     },
     {
+      "id": "outfit",
+      "kind": "choice",
+      "style": "select",
+      "label": "Outfit",
+      "description": "Iskra's wardrobe look. Applies to the plugin at once; the desktop helper takes the look on its next start.",
+      "options": [
+        {
+          "value": "Workshop",
+          "label": "Workshop"
+        },
+        {
+          "value": "Classic",
+          "label": "Classic"
+        },
+        {
+          "value": "Studio",
+          "label": "Studio"
+        }
+      ],
+      "default": "Workshop",
+      "section": "Companion"
+    },
+    {
       "id": "show_usage",
       "kind": "switch",
       "label": "Agent usage",
@@ -57,9 +80,21 @@
       "label": "Codex",
       "description": "Codex's usage row on Iskra's page.",
       "options": [
-        { "value": "auto", "label": "Auto", "description": "Shown when Zeron reports usage for it." },
-        { "value": "show", "label": "Show", "description": "Always listed; marked unavailable when Zeron reports nothing." },
-        { "value": "hide", "label": "Hide", "description": "Never listed, even when Zeron reports usage." }
+        {
+          "value": "auto",
+          "label": "Auto",
+          "description": "Shown when Zeron reports usage for it."
+        },
+        {
+          "value": "show",
+          "label": "Show",
+          "description": "Always listed; marked unavailable when Zeron reports nothing."
+        },
+        {
+          "value": "hide",
+          "label": "Hide",
+          "description": "Never listed, even when Zeron reports usage."
+        }
       ],
       "default": "auto",
       "section": "Agent usage"
@@ -71,9 +106,21 @@
       "label": "Devin",
       "description": "Devin's usage row on Iskra's page.",
       "options": [
-        { "value": "auto", "label": "Auto", "description": "Shown when Zeron reports usage for it." },
-        { "value": "show", "label": "Show", "description": "Always listed; marked unavailable when Zeron reports nothing." },
-        { "value": "hide", "label": "Hide", "description": "Never listed, even when Zeron reports usage." }
+        {
+          "value": "auto",
+          "label": "Auto",
+          "description": "Shown when Zeron reports usage for it."
+        },
+        {
+          "value": "show",
+          "label": "Show",
+          "description": "Always listed; marked unavailable when Zeron reports nothing."
+        },
+        {
+          "value": "hide",
+          "label": "Hide",
+          "description": "Never listed, even when Zeron reports usage."
+        }
       ],
       "default": "auto",
       "section": "Agent usage"
@@ -85,9 +132,21 @@
       "label": "OpenCode",
       "description": "OpenCode's usage row on Iskra's page.",
       "options": [
-        { "value": "auto", "label": "Auto", "description": "Shown when Zeron reports usage for it." },
-        { "value": "show", "label": "Show", "description": "Always listed; marked unavailable when Zeron reports nothing." },
-        { "value": "hide", "label": "Hide", "description": "Never listed, even when Zeron reports usage." }
+        {
+          "value": "auto",
+          "label": "Auto",
+          "description": "Shown when Zeron reports usage for it."
+        },
+        {
+          "value": "show",
+          "label": "Show",
+          "description": "Always listed; marked unavailable when Zeron reports nothing."
+        },
+        {
+          "value": "hide",
+          "label": "Hide",
+          "description": "Never listed, even when Zeron reports usage."
+        }
       ],
       "default": "auto",
       "section": "Agent usage"
@@ -99,9 +158,21 @@
       "label": "Claude Code",
       "description": "Claude Code's usage row on Iskra's page.",
       "options": [
-        { "value": "auto", "label": "Auto", "description": "Shown when Zeron reports usage for it." },
-        { "value": "show", "label": "Show", "description": "Always listed; marked unavailable when Zeron reports nothing." },
-        { "value": "hide", "label": "Hide", "description": "Never listed, even when Zeron reports usage." }
+        {
+          "value": "auto",
+          "label": "Auto",
+          "description": "Shown when Zeron reports usage for it."
+        },
+        {
+          "value": "show",
+          "label": "Show",
+          "description": "Always listed; marked unavailable when Zeron reports nothing."
+        },
+        {
+          "value": "hide",
+          "label": "Hide",
+          "description": "Never listed, even when Zeron reports usage."
+        }
       ],
       "default": "auto",
       "section": "Agent usage"
@@ -113,10 +184,22 @@
       "label": "Language",
       "description": "The language of Iskra's own texts. Auto follows Zeron's language; it never changes Zeron's.",
       "options": [
-        { "value": "auto", "label": "Auto" },
-        { "value": "en", "label": "English" },
-        { "value": "ru", "label": "Русский" },
-        { "value": "zh-Hans", "label": "简体中文" }
+        {
+          "value": "auto",
+          "label": "Auto"
+        },
+        {
+          "value": "en",
+          "label": "English"
+        },
+        {
+          "value": "ru",
+          "label": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"
+        },
+        {
+          "value": "zh-Hans",
+          "label": "\u7b80\u4f53\u4e2d\u6587"
+        }
       ],
       "default": "auto",
       "section": "Language"

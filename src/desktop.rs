@@ -8,9 +8,7 @@
 
 use crate::cli::{self, Cli};
 use crate::desktop_shared::*;
-use crate::{
-    assets, behavior, hyprland, launcher, layer_shell, model, motion as mot, usage, zeron,
-};
+use crate::{behavior, hyprland, launcher, layer_shell, model, motion as mot, usage, zeron};
 use gtk4::gdk::prelude::*;
 use gtk4::gio::prelude::ApplicationCommandLineExt;
 use gtk4::glib;
@@ -919,7 +917,7 @@ pub fn run(cli: Cli) -> i32 {
                 apply_control(sh, ui_slot.borrow().as_ref(), &parsed, app);
                 if parsed.has_startup_options() {
                     cmd.printerr_literal(
-                        "already running: --assets/--monitor/--scale apply at launch only\n",
+                        "already running: --assets/--monitor/--scale/--outfit apply at launch only\n",
                     );
                 }
                 return 0;
@@ -943,15 +941,26 @@ pub fn run(cli: Cli) -> i32 {
         app.connect_activate(move |app| {
             install_css();
             let cli = start_cfg.borrow().clone();
-            let asset_root = resolve_assets(&cli);
-
-            let set = assets::load(&asset_root, cli.scale);
+            let (asset_root, set, scale) = match crate::desktop_shared::startup_assets(&cli) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("zeron-pet: {e}");
+                    std::process::exit(2);
+                }
+            };
             for e in &set.errors {
                 log::warn!("assets: {e}");
             }
-            // Surface size follows the loaded profile: V1 96x128, V2 160x160
-            // logical, both times the integer CLI scale.
-            let scale = cli.scale as i32;
+            // Store the effective scale so geometry/inset math agrees
+            // with the decoded frames (V3 defaults to 1).
+            let mut cli = cli;
+            let cli_scale = cli.scale;
+            if scale != cli_scale {
+                cli.scale = scale;
+            }
+            // Surface size follows the loaded profile: V1 96x128, V2 160x160,
+            // V3 320x320 logical, times the effective integer scale.
+            let scale = scale as i32;
             let win_w = set.logical_w as i32 * scale;
             let win_h = set.logical_h as i32 * scale;
 
@@ -1001,6 +1010,7 @@ pub fn run(cli: Cli) -> i32 {
                 cycle_demo: cli.cycle_demo.then(Instant::now),
                 current_anim: "idle".to_string(),
                 anim_elapsed: Duration::ZERO,
+                bridge: None,
                 focus_elapsed: Duration::ZERO,
                 ambient_elapsed: Duration::ZERO,
                 joy_elapsed: Duration::ZERO,
@@ -1176,6 +1186,7 @@ fn set_layer_monitor(ui: &Ui, connector: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets;
     use std::path::PathBuf;
 
     #[test]
@@ -1323,8 +1334,432 @@ mod tests {
             assets: Some(override_dir.clone()),
             ..Cli::default()
         };
-        assert_eq!(resolve_assets(&cli), override_dir);
+        assert_eq!(resolve_assets(&cli).unwrap(), override_dir);
         std::fs::remove_dir_all(&parent).unwrap();
+    }
+
+    // ---- Wardrobe outfit resolution (1.0.0) ------------------------------
+
+    fn mk_wardrobe(dir: &std::path::Path, look: &str) {
+        let w = dir.join("assets").join("wardrobe").join(look);
+        std::fs::create_dir_all(&w).unwrap();
+        std::fs::write(w.join("manifest.json"), "{}").unwrap();
+    }
+
+    #[test]
+    fn outfit_resolution_prefers_wardrobe_then_legacy() {
+        let dir = unique_tmp("outfit-order");
+        // Legacy-only deployment: implicit resolution is exactly V6.
+        let v6 = dir.join("assets/v6");
+        std::fs::create_dir_all(&v6).unwrap();
+        std::fs::write(v6.join("manifest.json"), "{}").unwrap();
+        let cli = Cli::default();
+        assert_eq!(
+            resolve_assets_in(&cli, std::slice::from_ref(&dir)).unwrap(),
+            dir.join("assets/v6")
+        );
+        // An explicit outfit with no wardrobe installed errors visibly,
+        // never silently activating V6.
+        let cli_outfit = Cli {
+            outfit: Some("Studio".to_string()),
+            ..Cli::default()
+        };
+        let err = resolve_assets_in(&cli_outfit, std::slice::from_ref(&dir)).unwrap_err();
+        assert!(err.contains("Studio"), "{err}");
+        assert!(err.contains("not installed"), "{err}");
+        // Once the wardrobe exists, implicit resolution prefers it.
+        mk_wardrobe(&dir, "Workshop");
+        assert_eq!(
+            resolve_assets_in(&cli, std::slice::from_ref(&dir)).unwrap(),
+            dir.join("assets/wardrobe/Workshop")
+        );
+        // Explicit look resolves its own pack.
+        mk_wardrobe(&dir, "Studio");
+        assert_eq!(
+            resolve_assets_in(&cli_outfit, std::slice::from_ref(&dir)).unwrap(),
+            dir.join("assets/wardrobe/Studio")
+        );
+        // A look that is still missing keeps erroring even though other
+        // looks are installed.
+        let cli_classic = Cli {
+            outfit: Some("Classic".to_string()),
+            ..Cli::default()
+        };
+        assert!(resolve_assets_in(&cli_classic, std::slice::from_ref(&dir)).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn outfit_resolution_nearest_root_wins() {
+        let near = unique_tmp("outfit-near");
+        let far = unique_tmp("outfit-far");
+        mk_wardrobe(&far, "Workshop");
+        // Nearest root has only legacy V6: it shadows the farther wardrobe
+        // for implicit resolution — the ancestor order is unchanged.
+        let v6 = near.join("assets/v6");
+        std::fs::create_dir_all(&v6).unwrap();
+        std::fs::write(v6.join("manifest.json"), "{}").unwrap();
+        let cli = Cli::default();
+        assert_eq!(
+            resolve_assets_in(&cli, &[near.clone(), far.clone()]).unwrap(),
+            near.join("assets/v6")
+        );
+        // Explicit outfits still search every root for their own pack.
+        let cli_outfit = Cli {
+            outfit: Some("Workshop".to_string()),
+            ..Cli::default()
+        };
+        assert_eq!(
+            resolve_assets_in(&cli_outfit, &[near.clone(), far.clone()]).unwrap(),
+            far.join("assets/wardrobe/Workshop")
+        );
+        std::fs::remove_dir_all(&near).unwrap();
+        std::fs::remove_dir_all(&far).unwrap();
+    }
+
+    // A bundled wardrobe look with a missing frame must not activate
+    // at all: startup fails before any blank set is shown.
+    #[test]
+    fn startup_assets_rejects_incomplete_bundled_wardrobe() {
+        use image::{Rgba, RgbaImage};
+        let dir = unique_tmp("startup-wardrobe");
+        let pack = dir.join("assets/wardrobe/Workshop");
+        let names: Vec<String> = crate::assets::v3_names();
+        let entries: Vec<String> = names
+            .iter()
+            .map(|n| {
+                let frames: Vec<String> = (0..8)
+                    .map(|i| format!("\"frames/{n}/{i:02}.png\""))
+                    .collect();
+                format!(
+                    "\"{n}\":{{\"frames\":[{}],\"frame_ms\":170,\"playback\":\"loop\",\"contact\":[160,307]}}",
+                    frames.join(",")
+                )
+            })
+            .collect();
+        let manifest = format!(
+            "{{\"version\":3,\"profile\":\"iskra-wardrobe-320\",\"frame_width\":320,\"frame_height\":320,\"logical_width\":320,\"logical_height\":320,\"animations\":{{{}}}}}",
+            entries.join(",")
+        );
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::write(pack.join("manifest.json"), &manifest).unwrap();
+        for n in &names {
+            let d = pack.join("frames").join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            for i in 0..8 {
+                let mut img = RgbaImage::new(320u32, 320u32);
+                img.put_pixel(10, 10, Rgba([200, 50, 90, 255]));
+                img.save(d.join(format!("{i:02}.png"))).unwrap();
+            }
+        }
+        // Selection by explicit --assets at a wardrobe path exercises
+        // the same bundled rule as an outfit-resolved look (parent dir
+        // is named `wardrobe` in both cases).
+        let cli = Cli {
+            assets: Some(pack.clone()),
+            ..Cli::default()
+        };
+        // Complete pack starts with zero errors.
+        let (_, set, scale) = crate::desktop_shared::startup_assets(&cli).unwrap();
+        assert!(set.errors.is_empty(), "complete pack has errors");
+        assert_eq!(scale, 1, "wardrobe default scale");
+        // One missing frame: the bundled look fails hard at startup.
+        std::fs::remove_file(pack.join("frames/wall_left_idle/03.png")).unwrap();
+        let r = crate::desktop_shared::startup_assets(&cli);
+        assert!(r.is_err(), "incomplete bundled wardrobe accepted");
+        let msg = r.err().unwrap();
+        assert!(msg.contains("incomplete wardrobe"), "unexpected: {msg}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // ---- V3 one-shot bridges ----------------------------------------
+
+    fn bridge_animation(name: &str, frame_ms: u64) -> assets::Animation {
+        assets::Animation {
+            name: name.to_string(),
+            frame_ms,
+            frames: Vec::new(), // headless fixture: counts come from the V3 contract
+            opaque_bounds: (0, 0, 320, 320),
+            contact: Some((0.5, 307.0 / 320.0)),
+        }
+    }
+
+    /// Shared with a v3 set: the three loops of the authored routes plus
+    /// the two decoded route keys, no real textures.
+    fn bridge_shared() -> Rc<RefCell<Shared>> {
+        let s = test_shared(None);
+        {
+            let mut g = s.borrow_mut();
+            // Visible visuals: the frame clock only ticks when playing.
+            g.hypr_ok = true;
+            g.monitors = vec![mon_1920x1080()];
+            g.monitor_name = Some("eDP-1".to_string());
+            g.assets.version = 3;
+            for name in ["standing_idle", "floor_idle", "standing_focus_laptop"] {
+                g.assets
+                    .animations
+                    .insert(name.to_string(), bridge_animation(name, 170));
+            }
+            let routes = [
+                (
+                    "standing_idle-to-floor_idle",
+                    vec![100u64, 150, 100],
+                    7usize,
+                ),
+                ("floor_idle-to-standing_idle", vec![150u64], 0),
+            ];
+            for (route, durations, exit) in routes {
+                g.assets.transitions.insert(
+                    route.to_string(),
+                    assets::BridgeSpec {
+                        frames: (0..durations.len())
+                            .map(|i| format!("transitions/{route}/{i:02}.png"))
+                            .collect(),
+                        durations_ms: durations,
+                        exit_frame: exit,
+                    },
+                );
+                g.assets
+                    .animations
+                    .insert(route.to_string(), bridge_animation(route, 150));
+            }
+            g.current_anim = "standing_idle".to_string();
+        }
+        s
+    }
+
+    #[test]
+    fn crossed_exit_frame_interval_detection() {
+        use crate::desktop_shared::crossed_exit_frame;
+        // exit 7 of 8 frames at 170ms: boundary at 1190 each 1360 loop.
+        assert!(crossed_exit_frame(7, 8, 170, 1100, 1200));
+        assert!(!crossed_exit_frame(7, 8, 170, 1100, 1189));
+        assert!(!crossed_exit_frame(7, 8, 170, 1191, 1300));
+        // A coarse tick skipping over the boundary still detects it.
+        assert!(crossed_exit_frame(7, 8, 170, 1000, 1400));
+        // Wraparound: next loop's exit boundary at 1190+1360=2550.
+        assert!(crossed_exit_frame(7, 8, 170, 2500, 2600));
+        assert!(!crossed_exit_frame(7, 8, 170, 1200, 2500));
+        // exit 0: boundary at exact loop multiples.
+        assert!(crossed_exit_frame(0, 8, 170, 1300, 1400));
+        assert!(!crossed_exit_frame(0, 8, 170, 0, 100)); // boundary AT 0 not strictly after
+        assert!(crossed_exit_frame(0, 8, 170, 0, 1361));
+    }
+
+    #[test]
+    fn bridge_frame_index_unequal_beats() {
+        use crate::desktop_shared::bridge_frame_index;
+        let d = [100u64, 150, 100];
+        assert_eq!(bridge_frame_index(&d, 0), 0);
+        assert_eq!(bridge_frame_index(&d, 99), 0);
+        assert_eq!(bridge_frame_index(&d, 100), 1);
+        assert_eq!(bridge_frame_index(&d, 249), 1);
+        assert_eq!(bridge_frame_index(&d, 250), 2);
+        // clamped to the last cel, never modulo-looped
+        assert_eq!(bridge_frame_index(&d, 99999), 2);
+    }
+
+    #[test]
+    fn next_visual_exact_routes_only() {
+        use crate::desktop_shared::next_visual;
+        let mut bridges = std::collections::HashMap::new();
+        bridges.insert(
+            "standing_idle-to-floor_idle".to_string(),
+            assets::BridgeSpec {
+                frames: vec!["transitions/standing_idle-to-floor_idle/00.png".to_string()],
+                durations_ms: vec![150],
+                exit_frame: 7,
+            },
+        );
+        assert_eq!(
+            next_visual("standing_idle", "floor_idle", &bridges).as_deref(),
+            Some("standing_idle-to-floor_idle")
+        );
+        // No fabricated reverse or cross-route.
+        assert_eq!(
+            next_visual("floor_idle", "standing_focus_laptop", &bridges),
+            None
+        );
+        assert_eq!(
+            next_visual("standing_idle", "standing_idle", &bridges),
+            None
+        );
+    }
+
+    #[test]
+    fn bridge_waits_for_exit_then_plays_once() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        // Source loop mid-cycle at t=1000ms of the 1360ms loop.
+        g.anim_elapsed = Duration::from_millis(1000);
+        g.reconcile_visual("floor_idle".to_string());
+        // Waiting: still the source loop, clock untouched.
+        assert_eq!(g.current_anim, "standing_idle");
+        assert!(g.bridge.as_ref().unwrap().waiting);
+        assert_eq!(g.anim_elapsed, Duration::from_millis(1000));
+        // Tick that does not reach the exit boundary (1190).
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.current_anim, "standing_idle");
+        assert!(g.bridge.as_ref().unwrap().waiting);
+        // Tick crossing the boundary: route becomes current at phase zero.
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.current_anim, "standing_idle-to-floor_idle");
+        assert!(!g.bridge.as_ref().unwrap().waiting);
+        assert_eq!(g.anim_elapsed, Duration::ZERO);
+        assert_eq!(g.frame_index(), 0);
+        // Unequal beats inside the bridge.
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.frame_index(), 1, "second cel after its 100ms beat");
+        g.advance_frame_clock(Duration::from_millis(149));
+        assert_eq!(g.frame_index(), 1);
+        g.advance_frame_clock(Duration::from_millis(1));
+        assert_eq!(g.frame_index(), 2);
+        // Completion of the last beat lands on the target loop frame 0.
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.current_anim, "floor_idle");
+        assert!(g.bridge.is_none());
+        assert_eq!(g.anim_elapsed, Duration::ZERO);
+        assert_eq!(g.frame_index(), 0, "arrival at target phase zero");
+    }
+
+    #[test]
+    fn bridge_exit_zero_floor_route() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.current_anim = "floor_idle".to_string();
+        g.anim_elapsed = Duration::from_millis(1300);
+        g.reconcile_visual("standing_idle".to_string());
+        assert!(g.bridge.as_ref().unwrap().waiting);
+        // exit_frame 0: boundary at the loop wrap 1360.
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.current_anim, "floor_idle-to-standing_idle");
+        assert_eq!(g.anim_elapsed, Duration::ZERO);
+    }
+
+    #[test]
+    fn bridge_pause_freezes_countdown() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.reconcile_visual("floor_idle".to_string());
+        g.anim_elapsed = Duration::from_millis(1100);
+        g.motion.enabled = false; // paused: visuals frozen
+        g.advance_frame_clock(Duration::from_millis(500));
+        assert_eq!(g.anim_elapsed, Duration::from_millis(1100), "clock frozen");
+        assert_eq!(g.current_anim, "standing_idle", "no crossing while paused");
+        g.motion.enabled = true;
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(
+            g.current_anim, "standing_idle-to-floor_idle",
+            "resumes verbatim"
+        );
+    }
+
+    #[test]
+    fn bridge_interrupt_cancels_immediately() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.is_some());
+        // Drag (or any non-target semantic) aborts the stale transition.
+        g.reconcile_visual("dragged".to_string());
+        assert!(g.bridge.is_none());
+        assert_eq!(g.current_anim, "dragged");
+        assert_eq!(g.anim_elapsed, Duration::ZERO);
+    }
+
+    #[test]
+    fn bridge_mid_play_interrupt_cancels() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.anim_elapsed = Duration::from_millis(1100);
+        g.reconcile_visual("floor_idle".to_string());
+        g.advance_frame_clock(Duration::from_millis(100));
+        assert_eq!(g.current_anim, "standing_idle-to-floor_idle");
+        // Interrupt while the cels are playing: no finishing the sequence.
+        g.reconcile_visual("dragged".to_string());
+        assert!(g.bridge.is_none());
+        assert_eq!(g.current_anim, "dragged");
+    }
+
+    #[test]
+    fn wrong_posture_never_bridges() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        // No route standing_idle -> wall_left_idle: immediate cut.
+        g.reconcile_visual("wall_left_idle".to_string());
+        assert!(g.bridge.is_none());
+        assert_eq!(g.current_anim, "wall_left_idle");
+        assert_eq!(g.anim_elapsed, Duration::ZERO);
+    }
+
+    #[test]
+    fn hot_reload_removing_route_unsticks_waiting_loop() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.as_ref().unwrap().waiting);
+        // A valid reload drops the route entirely: the very next
+        // reconcile must go straight to the target, not wait forever.
+        g.assets.transitions.remove("standing_idle-to-floor_idle");
+        g.assets.animations.remove("standing_idle-to-floor_idle");
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.is_none());
+        assert_eq!(g.current_anim, "floor_idle");
+    }
+
+    #[test]
+    fn hot_reload_leaving_v3_unsticks_waiting_loop() {
+        let s = bridge_shared();
+        let mut g = s.borrow_mut();
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.is_some());
+        g.assets.version = 2;
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.is_none());
+        assert_eq!(g.current_anim, "floor_idle");
+    }
+
+    #[test]
+    fn v2_sets_never_bridge() {
+        let s = test_shared(None);
+        let mut g = s.borrow_mut();
+        g.assets.version = 2;
+        g.current_anim = "standing_idle".to_string();
+        g.assets.transitions.insert(
+            "standing_idle-to-floor_idle".to_string(),
+            assets::BridgeSpec {
+                frames: vec!["x".to_string()],
+                durations_ms: vec![150],
+                exit_frame: 7,
+            },
+        );
+        g.reconcile_visual("floor_idle".to_string());
+        assert!(g.bridge.is_none(), "transitions are a V3 feature");
+        assert_eq!(g.current_anim, "floor_idle");
+    }
+
+    #[test]
+    fn effective_scale_rules() {
+        let mut cli = Cli {
+            scale: 2,
+            ..Cli::default()
+        };
+        cli.scale_explicit = false;
+        // V3 defaults to scale 1 (native 320), V2/V1 keep the CLI default.
+        assert_eq!(effective_scale(&cli, Some(3)).unwrap(), 1);
+        assert_eq!(effective_scale(&cli, Some(2)).unwrap(), 2);
+        assert_eq!(effective_scale(&cli, None).unwrap(), 2);
+        // Explicit scale wins within the cap.
+        cli.scale_explicit = true;
+        assert_eq!(effective_scale(&cli, Some(3)).unwrap(), 2);
+        cli.scale = 1;
+        assert_eq!(effective_scale(&cli, Some(3)).unwrap(), 1);
+        // Beyond the V3 memory cap is a clear error, never silent allocation.
+        cli.scale = 3;
+        let err = effective_scale(&cli, Some(3)).unwrap_err();
+        assert!(err.contains("too large"), "{err}");
+        // …but V2 is untouched by the cap.
+        assert_eq!(effective_scale(&cli, Some(2)).unwrap(), 3);
     }
 
     // ---- Triple-click chat-jump target handoff --------------------------
@@ -1382,6 +1817,7 @@ mod tests {
             cycle_demo: None,
             current_anim: "idle".to_string(),
             anim_elapsed: Duration::ZERO,
+            bridge: None,
             focus_elapsed: Duration::ZERO,
             ambient_elapsed: Duration::ZERO,
             joy_elapsed: Duration::ZERO,

@@ -15,6 +15,10 @@ and developer documentation are under the MIT license — see
 
 The CC BY 4.0 grant applies to the original Iskra artwork, including:
 
+- `assets/wardrobe/` — the original full-figure Workshop, Classic and
+  Studio drawings, projected from their 640 px masters onto a common
+  320 px canvas. The same runtime drawings are used by the companion
+  and, for the standing status clips, by the plugin;
 - `assets/v6/` — the current V6 artwork set (38 animations × 8 frames,
   256×256 source PNGs), and the packaged copies of the same frames under
   `plugin/iskra/assets/v6/` produced by `scripts/build-plugin.py`;
@@ -26,6 +30,13 @@ The CC BY 4.0 grant applies to the original Iskra artwork, including:
 
 Older artwork, rejected/source sheets, moodboard images and private
 working history are not included in this public snapshot.
+
+The movement studies are not a license to redistribute the original
+performers' footage. The redrawn outfits use Iskra's own character
+references; the videos informed weight shifts, placement of the hands
+and feet, timing and reactions. No video frames are shipped. The
+[motion reference index](docs/WARDROBE-MOTION.md) separates observation
+from authored acting and links the credited sources.
 
 Generated machine-readable listings that accompany the frames (for
 example `assets/*/manifest.json` and `plugin/iskra/assets/animations.luau`)

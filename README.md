@@ -1,6 +1,6 @@
 # Iskra ✦
 
-<img src="docs/media/iskra.gif" alt="Iskra, the raspberry flame" width="160">
+<img src="assets/wardrobe/Workshop/frames/standing_idle/00.png" alt="Iskra in Workshop" width="180"> <img src="assets/wardrobe/Classic/frames/standing_idle/00.png" alt="Iskra in Classic" width="180"> <img src="assets/wardrobe/Studio/frames/standing_idle/00.png" alt="Iskra in Studio" width="180">
 
 The tiny raspberry flame that lives inside [Zeron](https://zeron.sh).
 
@@ -13,7 +13,9 @@ does pair nicely with the `wall_right_sadness` animation set.
 
 - Reports what your agent is up to, without asking it awkward questions.
 - Shows cached usage numbers — read-only, no telemetry, no drama.
-- Optionally wanders your Wayland desktop as a small pixel-art pet.
+- Stays on your desktop as an optional illustrated companion. In 1.0,
+  choose Workshop, Classic or Studio. The widget changes outfits from
+  Settings; the desktop picks up that choice on its next start.
 
 She doesn't fix your CI. She *comments* on it. Emotionally.
 
@@ -24,8 +26,9 @@ She doesn't fix your CI. She *comments* on it. Emotionally.
 or select its signed `.zeron-plugin` file. Review the author and permissions —
 Iskra reads status, she doesn't sign anything herself.
 
-The plugin/avatar tools are portable; the desktop pet is Linux/Wayland only —
-she knows where she's welcome. [Full installation guide](docs/INSTALLATION.md) ·
+The plugin/avatar tools are portable. The native release package is for
+Linux/Wayland x86_64; Windows has a separate source build.
+[Full installation guide](docs/INSTALLATION.md) ·
 [Desktop & ashell](docs/ASHELL.md) · [Make your avatar](docs/AVATARS.md)
 
 Building with us? [Contributing](CONTRIBUTING.md) · [Development & delivery](docs/DEVELOPMENT.md) ·

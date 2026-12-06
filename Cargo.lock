@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "zeron-pet"
-version = "0.2.2"
+version = "1.0.0"
 dependencies = [
  "cairo-rs",
  "env_logger",

@@ -79,6 +79,16 @@ function M.anim_key(status_key, alternate)
 	return M.ANIM[status_key] or M.ANIM.unknown
 end
 
+-- Widget presence key: wardrobe art is indexed per look ("Look:key"),
+-- legacy/custom art by the bare animation key. The two forms never
+-- mix — a nil look means the bare key, a look always qualifies.
+function M.presence_key(look, key)
+	if look == nil then
+		return key
+	end
+	return look .. ":" .. key
+end
+
 -- ── usage ────────────────────────────────────────────────────────────
 -- `used` is already a percent from the SDK (never multiplied). A record
 -- is stale when it carries a real error or its fetched_at isn't a finite

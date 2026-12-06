@@ -2,7 +2,7 @@
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
   "scope": "Linux normal/build registry dependency closure; not a list of all files linked into the executable",
-  "cargo_lock_sha256": "aa871678619930c42a077b5b87fcad0b25645f962e40510694a7c60474ca9332",
+  "cargo_lock_sha256": "1a504af881fcf290eab2f4a069a24ba58e78286021311714516f0f27a5672cfd",
   "packages": [
     {
       "name": "adler2",

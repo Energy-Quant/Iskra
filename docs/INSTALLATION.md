@@ -29,6 +29,16 @@ Launch the installed executable. Do not launch an old checkout's run.sh:
 it can carry old assets. Updates use the next release's archive/installer.
 The optional panel bridge is documented in ASHELL.md.
 
+Wardrobe (1.0.0): the desktop ships three looks — Workshop, Classic and
+Studio — at the native 320 px camera. `zeron-pet --outfit Classic` picks
+a look at launch (default Workshop when the wardrobe is installed;
+`--outfit` never combines with `--assets`). The look is a launch-time
+choice: a running pet keeps its outfit until stopped and started again,
+so the plugin's desktop controls pass the selected look on start only.
+The Zeron plugin's own Outfit setting switches the in-app widget at once;
+the plugin renders a six-scene standing subset per look while the full
+43-scene packs live in the desktop companion.
+
 ### Windows (source build)
 
 The Win32 port is a portable `zeron-pet.exe`: a topmost layered window

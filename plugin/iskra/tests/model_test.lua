@@ -519,6 +519,17 @@ eq(original[1].unavailable, snapshot.unavailable, "vis: input row not marked")
 ok(original[1].windows == snapshot.windows, "vis: input windows table untouched")
 eq(#original, 2, "vis: input list untouched")
 
+
+-- ── presence_key: wardrobe vs legacy forms ───────────────────────────
+eq(model.presence_key(nil, "standing_idle"), "standing_idle", "presence: legacy bare key")
+eq(model.presence_key("Workshop", "standing_idle"), "Workshop:standing_idle", "presence: wardrobe qualified key")
+eq(model.presence_key("Studio", "standing_joy"), "Studio:standing_joy", "presence: wardrobe studio key")
+local legacy, anim = string.match(model.presence_key(nil, "standing_focus_laptop"), "^([^:]+):(.+)$")
+ok(legacy == nil and anim == nil, "presence: bare key has no look prefix")
+local look2, anim2 = string.match(model.presence_key("Classic", model.anim_key("working", false)), "^([^:]+):(.+)$")
+eq(look2, "Classic", "presence: look splits")
+eq(anim2, "standing_focus_laptop", "presence: anim splits")
+
 print(string.format("%d checks, %d failures", checks, failures))
 if failures > 0 then
 	os.exit(1)
