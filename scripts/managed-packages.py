@@ -20,7 +20,7 @@ import lib_wardrobe
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = ('linux', 'windows')
 BOOTSTRAP = 'iskra_companion_manager'
-ABI = '1.0.0'
+ABI = '1.0.1'
 
 
 def version(staging=ROOT / 'plugin/iskra'):

@@ -45,11 +45,12 @@
     "restore_clicks": "Вернуть клики",
     "stop": "Остановить",
     "status": "Статус",
-    "outfit_note": "Кнопка запуска стартует помощника с нарядом, выбранным выше; уже запущенный помощник сохраняет вид до остановки и нового запуска.",
+    "outfit_note": "Кнопка «Старт» запускает помощника с выбранным выше нарядом; смена наряда во время работы переключает его на ходу, без перезапуска. Остановленный питомец не запускается.",
     "managed_missing": "Управляемые обновления включены, но в этом пакете нет закреплённой подписи desktop-компаньона.",
     "sync_running": "Проверка закреплённого пакета desktop-компаньона…",
     "sync_ready": "Desktop-компаньон {version} проверен и установлен.",
     "sync_failed": "Не удалось обновить desktop-компаньона: {why}",
-    "sync_hint": "Управляемые обновления требуют одноразовой установки помощника iskra-companion (Python 3.11+): pipx install iskra_companion_manager-1.0.0-py3-none-any.whl или python -m pip install --no-deps iskra_companion_manager-1.0.0-py3-none-any.whl."
+    "sync_hint": "Управляемые обновления требуют одноразовой установки помощника iskra-companion (Python 3.11+): pipx install iskra_companion_manager-1.0.1-py3-none-any.whl или python -m pip install --no-deps iskra_companion_manager-1.0.1-py3-none-any.whl. Если установлен менеджер 1.0.0, обновите его для живой смены нарядов.",
+    "outfit_failed": "Не удалось сменить наряд запущенного питомца: {why}"
   }
 }

@@ -24,6 +24,9 @@ pub struct Cli {
     pub resume: bool,
     pub live: bool,
     pub click_through: Option<bool>,
+    /// Isolated wardrobe control for a running instance: exact argv
+    /// `--set-outfit LOOK`, never a startup option or a launch.
+    pub set_outfit: Option<String>,
     pub help: bool,
     /// Launch-only command (used by Zeron): ensure the desktop pet is
     /// running, print its status, return. Handled before GTK init.
@@ -85,6 +88,9 @@ Control commands (forwarded to the running instance; they fail with
   --click-through on|off  make the surface ignore pointer input; recover
                        with `--click-through off` from any terminal
   --quit               shut the pet down
+  --set-outfit LOOK    switch a running wardrobe pet's look without
+                       restarting (exact sole arguments; fails closed on
+                       custom --assets packs)
   --help               this text
 ";
 
@@ -152,6 +158,16 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 }
                 cli.pose = Some(v.clone());
             }
+            "--set-outfit" => {
+                if args.len() != 2 || i != 0 || !OUTFITS.contains(&args[1].as_str()) {
+                    return Err(format!(
+                        "--set-outfit must be the only argument: exactly '--set-outfit LOOK' with LOOK one of {}",
+                        OUTFITS.join("|")
+                    ));
+                }
+                cli.set_outfit = Some(args[1].clone());
+                i += 1;
+            }
             "--status" => cli.status = true,
             "--quit" => cli.quit = true,
             "--pause" => cli.pause = true,
@@ -201,6 +217,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
             || cli.live
             || cli.click_through.is_some()
             || cli.pose.is_some()
+            || cli.set_outfit.is_some()
             || cli.help
             || cli.demo.is_some()
             || cli.cycle_demo)
@@ -265,6 +282,7 @@ pub fn is_control_only(cli: &Cli) -> bool {
             || cli.live
             || cli.click_through.is_some()
             || cli.pose.is_some()
+            || cli.set_outfit.is_some()
             || reaction_demo)
 }
 
@@ -455,5 +473,37 @@ mod tests {
             .unwrap()
             .startup_args()
             .is_empty());
+    }
+
+    #[test]
+    fn set_outfit_accepts_exact_sole_pair() {
+        for look in OUTFITS {
+            let c = parse(&argv(&["--set-outfit", look])).unwrap();
+            assert_eq!(c.set_outfit.as_deref(), Some(look));
+            assert!(is_control_only(&c));
+            assert!(c.startup_args().is_empty());
+            assert!(!c.has_startup_options());
+        }
+    }
+
+    #[test]
+    fn set_outfit_rejects_invalid_look_and_combinations() {
+        assert!(parse(&argv(&["--set-outfit", "evil"])).is_err());
+        assert!(parse(&argv(&["--set-outfit"])).is_err());
+        assert!(parse(&argv(&["--set-outfit", "Workshop", "--status"])).is_err());
+        assert!(parse(&argv(&["--status", "--set-outfit", "Workshop"])).is_err());
+        assert!(parse(&argv(&[
+            "--set-outfit",
+            "Classic",
+            "--set-outfit",
+            "Studio"
+        ]))
+        .is_err());
+        assert!(parse(&argv(&["--launch", "--set-outfit", "Studio"])).is_err());
+        assert!(parse(&argv(&["--set-outfit", "Workshop", "--launch"])).is_err());
+        // The same string as another option's value stays a value.
+        let c = parse(&argv(&["--monitor", "--set-outfit"])).unwrap();
+        assert_eq!(c.monitor.as_deref(), Some("--set-outfit"));
+        assert!(c.set_outfit.is_none());
     }
 }

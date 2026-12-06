@@ -10,6 +10,7 @@ cargo, or the network. Uses unittest only.
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import struct
@@ -1387,8 +1388,6 @@ class StagePluginTests(unittest.TestCase):
         self.assertEqual(list(self.plugins.iterdir()), [live])
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 # ---------------------------------------------------------------- wardrobe
@@ -1686,6 +1685,37 @@ class WardrobePluginBuildTests(unittest.TestCase):
         self.assertTrue((stage / "assets/wardrobe.luau").is_file())
         self.assertTrue((stage / "assets/wardrobe/Studio/frames/standing_joy/07.png").is_file())
 
+    def test_init_resolves_wardrobe_index_as_zgx(self):
+        # The real init.luau must reference the wardrobe index in a form
+        # ZGX's directory-first resolver cannot shadow with the same-stem
+        # frame directory — resolved structurally against the real stage.
+        # On the 1.0.1 extensionless form this test fails red: the spec
+        # resolves into the frame directory, never the index file.
+        repo = self._repo_with_wardrobe()
+        real_init = (SCRIPTS.parent / "plugin/iskra/init.luau").read_text(encoding="utf-8")
+        (repo / "plugin/iskra/init.luau").write_text(real_init, encoding="utf-8")
+        r = self._run(repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        stage = repo / "dist/iskra-1.0.0"
+        staged_init = (stage / "init.luau").read_text(encoding="utf-8")
+        m = re.search(r'local wardrobes = opt\("([^"]+)"\)', staged_init)
+        self.assertIsNotNone(m, "staged init.luau carries no wardrobes opt()")
+        spec = m.group(1)
+        # Resolve the spec the way ZGX does: a directory wins its init.luau,
+        # an extensionless path gains .luau — then compare with the index.
+        path = stage / spec
+        if path.is_dir():
+            resolved = path / "init.luau"
+        elif path.suffix == "":
+            resolved = path.with_suffix(".luau")
+        else:
+            resolved = path
+        # The frame directory exists beside the index, so only the literal
+        # extension form can survive resolution.
+        self.assertTrue((stage / "assets/wardrobe").is_dir())
+        self.assertEqual(resolved, stage / "assets/wardrobe.luau")
+        self.assertTrue(resolved.is_file())
+
     def test_staged_index_paths_exist_and_no_full_manifest(self):
         repo = self._repo_with_wardrobe()
         r = self._run(repo)
@@ -1731,3 +1761,6 @@ class WardrobePluginBuildTests(unittest.TestCase):
         self.assertTrue((assets / "animations.luau").is_file())
         self.assertTrue((assets / "v6/build-test/frames/dragged/00.png").is_file())
         self.assertFalse((assets / "wardrobe.luau").exists())
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

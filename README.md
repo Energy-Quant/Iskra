@@ -9,9 +9,9 @@ does pair nicely with the `wall_right_sadness` animation set.
 
 ![Workshop, Classic and Studio standing idle, side by side at their real playback tempo](docs/media/wardrobe-idle.gif)
 
-*The three 1.0 looks idling at their honest frame timing. The widget renders
-a six-scene standing subset per look and switches outfit instantly in
-Settings; the desktop picks the look up on its next start.*
+*The three 1.0 looks idling at their honest frame timing. The widget switches
+immediately; with desktop controls enabled, a running wardrobe companion
+switches without restarting. A stopped pet stays stopped.*
 
 ![Schematic fixture of the usage gauges with the decorative ember](docs/media/limits-ember.gif)
 
@@ -24,7 +24,8 @@ moves.*
 - Shows cached usage numbers — read-only, no telemetry, no drama.
 - Stays on your desktop as an optional illustrated companion. In 1.0,
   choose Workshop, Classic or Studio. The widget changes outfits from
-  Settings; the desktop picks up that choice on its next start.
+  Settings; with desktop controls enabled, a running companion follows
+  without restarting.
 
 She doesn't fix your CI. She *comments* on it. Emotionally.
 

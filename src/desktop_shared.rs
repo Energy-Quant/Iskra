@@ -56,6 +56,73 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    /// Switch the running wardrobe look without a restart. Built-in V3
+    /// packs only: a custom --assets directory or a non-V3 pack fails
+    /// closed with the previous pack fully retained. The target pack is
+    /// the sibling of the current root inside its `wardrobe` parent —
+    /// never a cwd search — and nothing mutates until the new pack is
+    /// decoded whole, error-free and dimensionally identical. Pause,
+    /// position and support pose are untouched.
+    pub(crate) fn switch_outfit(&mut self, look: &str) -> Result<(), String> {
+        if !crate::cli::OUTFITS.contains(&look) {
+            return Err(format!(
+                "--set-outfit: unknown look '{look}' (one of {})",
+                crate::cli::OUTFITS.join("|")
+            ));
+        }
+        if self.cli.assets.is_some() {
+            return Err(
+                "--set-outfit: custom --assets pack, wardrobe switching unavailable".to_string(),
+            );
+        }
+        if self.assets.version != 3 {
+            return Err("--set-outfit: active pack is not a V3 wardrobe".to_string());
+        }
+        let parent = self
+            .asset_root
+            .parent()
+            .ok_or("--set-outfit: asset root has no parent")?;
+        if parent.file_name().and_then(|n| n.to_str()) != Some("wardrobe") {
+            return Err("--set-outfit: asset root is not inside a wardrobe directory".to_string());
+        }
+        let root = parent.join(look);
+        if root == self.asset_root {
+            return Ok(());
+        }
+        if crate::assets::manifest_version(&root) != Some(3) {
+            return Err(format!("--set-outfit: '{look}' is not a V3 wardrobe pack"));
+        }
+        let next = crate::assets::load(&root, self.cli.scale);
+        if next.version != 3 || next.pending() {
+            return Err(format!("--set-outfit: '{look}' decoded no usable wardrobe"));
+        }
+        if !next.errors.is_empty() {
+            return Err(format!(
+                "--set-outfit: '{look}': {}",
+                next.errors.join("; ")
+            ));
+        }
+        if next.logical_w != self.assets.logical_w || next.logical_h != self.assets.logical_h {
+            return Err("--set-outfit: look dimensions differ".to_string());
+        }
+        let bridge_target = self.bridge.as_ref().map(|b| b.target.clone());
+        self.assets = next;
+        self.asset_root = root;
+        self.cli.outfit = Some(look.to_string());
+        self.anim_elapsed = Duration::ZERO;
+        self.bridge = None;
+        if let Some(target) = bridge_target {
+            self.current_anim = if self.assets.animations.contains_key(&target) {
+                target
+            } else {
+                "standing_idle".to_string()
+            };
+        } else if !self.assets.animations.contains_key(&self.current_anim) {
+            self.current_anim = "standing_idle".to_string();
+        }
+        Ok(())
+    }
+
     pub(crate) fn visibility(&self) -> hyprland::Visibility {
         if !self.hypr_ok || self.monitors.is_empty() {
             return hyprland::Visibility::HiddenUnknown;

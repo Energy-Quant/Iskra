@@ -1011,6 +1011,12 @@ pub fn run(cli: Cli) -> i32 {
                     let d = last_display(sh);
                     cmd.print_literal(&format!("{}\n", sh.borrow().status_line(&d)));
                 }
+                if let Some(look) = parsed.set_outfit.as_deref() {
+                    if let Err(e) = sh.borrow_mut().switch_outfit(look) {
+                        cmd.printerr_literal(&format!("{e}\n"));
+                        return 2;
+                    }
+                }
                 apply_control(sh, ui_slot.borrow().as_ref(), &parsed, app);
                 if parsed.has_startup_options() {
                     cmd.printerr_literal(
@@ -1866,10 +1872,132 @@ mod tests {
         ));
     }
 
-    /// Core race regression on a PRIVATE session bus: a launcher-mode
-    /// registration (every control-only call) must never own the primary
-    /// name, while a real primary registration does. Re-executes this
-    /// test binary inside dbus-run-session; skipped when unavailable.
+    /// Full V3 decode of the real shipped wardrobe — heavy, gated
+    /// behind --ignored so the fixture-fast suite stays fast.
+    #[test]
+    #[ignore]
+    fn switch_outfit_cycles_real_wardrobe_packs() {
+        let sh = test_shared(None);
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/wardrobe/Workshop");
+        {
+            let mut s = sh.borrow_mut();
+            s.cli.scale = 1;
+            s.assets = assets::load(&root, 1);
+            s.asset_root = root.clone();
+            s.cli.outfit = Some("Workshop".to_string());
+            // Mid-bridge, paused, manually moved: only the bridge state and
+            // the animation clock may reset — motion/pause/position survive.
+            s.current_anim = "floor_idle".to_string();
+            s.bridge = Some(crate::desktop_shared::BridgeState {
+                route: "standing_idle-to-floor_idle".to_string(),
+                source: "standing_idle".to_string(),
+                target: "floor_idle".to_string(),
+                waiting: false,
+            });
+            s.anim_elapsed = Duration::from_millis(500);
+            s.focus_elapsed = Duration::from_millis(3200);
+            s.motion.enabled = false;
+            s.motion.x = 123.0;
+            s.motion.y = 456.0;
+        }
+        assert_eq!(sh.borrow().assets.version, 3);
+        assert_eq!(sh.borrow().assets.logical_w, 320);
+        for look in ["Classic", "Studio", "Workshop"] {
+            sh.borrow_mut().switch_outfit(look).unwrap();
+            let s = sh.borrow();
+            assert_eq!(s.cli.outfit.as_deref(), Some(look));
+            assert!(s.asset_root.ends_with(format!("wardrobe/{look}")));
+            assert_eq!(s.assets.logical_w, 320);
+            assert_eq!(s.assets.logical_h, 320);
+            // Actual decoded pack: exactly 43 scenes at 8 frames each,
+            // plus the look's declared bridge routes under their keys.
+            assert_eq!(
+                s.assets.animations.len() - s.assets.transitions.len(),
+                43,
+                "{look} scene count"
+            );
+            assert_eq!(
+                s.assets.animations["standing_idle"].frames.len(),
+                8,
+                "{look} idle frame count"
+            );
+            // Mid-bridge landing and preservation of pause/position.
+            assert!(s.bridge.is_none());
+            assert_eq!(s.current_anim, "floor_idle");
+            assert_eq!(s.anim_elapsed, Duration::ZERO);
+            assert_eq!(s.focus_elapsed, Duration::from_millis(3200));
+            assert!(!s.motion.enabled);
+            assert_eq!(s.motion.x, 123.0);
+            assert_eq!(s.motion.y, 456.0);
+        }
+    }
+
+    #[test]
+    fn switch_outfit_fails_closed_without_touching_state() {
+        let sh = bridge_shared();
+        let tmp = unique_tmp("outfit-fail");
+        let wardrobe = tmp.join("wardrobe");
+        std::fs::create_dir_all(wardrobe.join("Workshop")).unwrap();
+        {
+            let mut s = sh.borrow_mut();
+            s.asset_root = wardrobe.join("Workshop");
+            s.cli.outfit = Some("Workshop".to_string());
+            s.current_anim = "floor_idle".to_string();
+        }
+        let unchanged = |sh: &Rc<RefCell<Shared>>| {
+            let s = sh.borrow();
+            s.asset_root == wardrobe.join("Workshop")
+                && s.cli.outfit.as_deref() == Some("Workshop")
+                && s.current_anim == "floor_idle"
+                && s.assets.version == 3
+                && !s.assets.animations.is_empty()
+        };
+        // Missing sibling pack: error, nothing changes.
+        assert!(sh.borrow_mut().switch_outfit("Classic").is_err());
+        assert!(unchanged(&sh));
+        // Incomplete sibling: a V3-looking manifest that decodes to
+        // nothing usable — error, nothing changes.
+        std::fs::create_dir_all(wardrobe.join("Classic")).unwrap();
+        std::fs::write(
+            wardrobe.join("Classic/manifest.json"),
+            r#"{"version":3,"profile":"iskra-wardrobe-320","animations":{}}"#,
+        )
+        .unwrap();
+        assert!(sh.borrow_mut().switch_outfit("Classic").is_err());
+        assert!(unchanged(&sh));
+        // Unknown look and custom --assets both refuse before anything.
+        assert!(sh.borrow_mut().switch_outfit("evil").is_err());
+        assert!(unchanged(&sh));
+        sh.borrow_mut().cli.assets = Some(PathBuf::from("/tmp/custom"));
+        assert!(sh.borrow_mut().switch_outfit("Classic").is_err());
+        assert!(unchanged(&sh));
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn switch_outfit_rejects_non_v3_and_bad_root() {
+        let sh = bridge_shared();
+        // Root not inside a `wardrobe` parent: refused even though the
+        // in-memory pack is a valid V3 set.
+        {
+            let mut s = sh.borrow_mut();
+            s.asset_root = PathBuf::from("/tmp/not-wardrobe/Workshop");
+            s.cli.outfit = Some("Workshop".to_string());
+        }
+        assert!(sh.borrow_mut().switch_outfit("Classic").is_err());
+        // Non-V3 active pack: refused before any filesystem lookup.
+        {
+            let mut s = sh.borrow_mut();
+            s.asset_root = PathBuf::from("/nonexistent/wardrobe/Workshop");
+            s.assets.version = 2;
+        }
+        assert!(sh.borrow_mut().switch_outfit("Classic").is_err());
+    }
+
+    /// A control-only invocation must never own the single-instance
+    /// name: isolated private bus + synthetic harness only, never the
+    /// real pet.
     #[test]
     fn control_only_never_claims_primary_name() {
         if std::env::var("ISKRA_PRIVATE_DBUS_CHILD").is_err() {
