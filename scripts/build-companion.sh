@@ -169,9 +169,10 @@ The installer copies the tree to
 <prefix>/bin/zeron-pet to it. Old versions are left in place.
 
 Run:   zeron-pet                 (uses the bundled assets automatically)
-       zeron-pet --outfit Classic   (1.0.0 wardrobe: Workshop|Classic|Studio;
-                                     the look is a launch-time choice — a
-                                     running pet changes it by restart)
+       zeron-pet --outfit Classic   (wardrobe: Workshop|Classic|Studio at
+                                     launch; a running wardrobe pet
+                                     switches live with zeron-pet
+                                     --set-outfit Classic)
 Stop:  zeron-pet --quit
 Info:  zeron-pet --status, zeron-pet --help
 

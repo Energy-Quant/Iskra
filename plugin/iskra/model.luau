@@ -503,6 +503,63 @@ function M.command_runner(run, apply)
 	end
 end
 
+-- outfit_updates(can_send, send, report): the outfit setting's control
+-- traffic to a running pet — serial and coalescing. At most one send is
+-- in flight; while it runs only the newest queued look survives, and the
+-- opt-in is re-checked synchronously at every send time. A stale result
+-- never overwrites a newer one; synchronous errors and rejections
+-- release the lock the same way. No timers, no repeats. `send(look)`
+-- must return a promise with :after(ok, err); `report` sees
+-- ("done"|"refused", look, result-or-error).
+function M.outfit_updates(can_send, send, report)
+	local inflight = nil
+	local pending = nil
+	local pump
+	local function finish(kind, x)
+		-- The in-flight send settled. Its outcome is reported only when
+		-- nothing newer is queued and the opt-in still holds — a stale
+		-- result never overwrites a newer one. Always pump afterwards.
+		local look = inflight
+		inflight = nil
+		if pending == nil and can_send() then
+			report(kind, look, x)
+		end
+		pump()
+	end
+	pump = function()
+		if inflight ~= nil or pending == nil then
+			return
+		end
+		if not can_send() then
+			pending = nil
+			return
+		end
+		local look = pending
+		pending = nil
+		inflight = look
+		local ok, err = pcall(function()
+			send(look):after(function(result)
+				finish("done", result)
+			end, function(run_err)
+				finish("refused", run_err)
+			end)
+		end)
+		if not ok then
+			if inflight == look then
+				inflight = nil
+				if pending == nil and can_send() then
+					report("refused", look, err)
+				end
+			end
+			pump()
+		end
+	end
+	return function(look)
+		pending = look
+		pump()
+	end
+end
+
 -- Wall-clock epoch milliseconds, for fetched_at/resets_at comparisons.
 function M.now_ms()
 	return math.floor(os.time() * 1000)

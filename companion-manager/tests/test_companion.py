@@ -321,5 +321,24 @@ class TestBinaryMarker(Fixture):
         self.assertFalse(ic.validate_install(newer, 'linux'))
 
 
+class TestSetOutfit(RunnerFixture):
+    def test_set_outfit_offline_control(self):
+        self.sync()
+        rc = ic.cmd_exec(self.root, '1.0.2', self.digest, '0' * 64, 'linux',
+                         self.fetch_explode, ['--set-outfit', 'Classic'])
+        self.assertEqual(rc, 7)
+        self.assertEqual(self.calls[0][1], ['--set-outfit', 'Classic'])
+        self.assertEqual(len(self.fetches), 1)  # only the initial sync
+
+    def test_set_outfit_rejects_invalid(self):
+        for bad in (['--set-outfit'], ['--set-outfit', 'evil'],
+                    ['--set-outfit', 'Workshop', '--quit'],
+                    ['--set-outfit', '--quit']):
+            with self.assertRaises(ic.CompanionError, msg=str(bad)):
+                ic.parse_pet_args(bad)
+        for look in ic.OUTFITS:
+            self.assertEqual(ic.parse_pet_args(['--set-outfit', look]), ['--set-outfit', look])
+
+
 if __name__ == '__main__':
     unittest.main()
