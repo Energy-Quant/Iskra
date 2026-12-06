@@ -37,12 +37,17 @@ if type(wardrobes) ~= "table" or type(wardrobes.Workshop) ~= "table" then
 	wardrobes = nil
 end
 
+-- The pinned managed companion lock, written at package time. Malformed
+-- or absent means managed updates are unavailable, never half-trusted.
+local native_lock = model.managed_lock(opt("./assets/desktop-lock"))
+
 local show_header = zeron.setting("show_header")
 local animate = zeron.setting("animate")
 local show_usage = zeron.setting("show_usage")
 local desktop_controls = zeron.setting("desktop_controls")
 local language_setting = zeron.setting("language")
 local outfit_setting = zeron.setting("outfit")
+local desktop_auto_update = zeron.setting("desktop_auto_update")
 
 local OUTFIT_ALLOW = { Workshop = true, Classic = true, Studio = true }
 
@@ -357,11 +362,41 @@ local function each_or(list: () -> { any }, row: (any) -> Node, fallback: () -> 
 	return ui.text { fallback, text_size = "$font.size.xs", color = "$text.tertiary" }
 end
 
+-- The decorative ember by the usage title: the same four checked-in
+-- poses the desktop HUD draws, advanced on the shared 250 ms beat. It
+-- freezes exactly like the pet — animation off, window hidden, or the
+-- system's reduced-motion setting — and it is pure ornament: providers
+-- and values live outside the animated node.
+local function usage_ember(): Node
+	local frame = ui.use_state(0)
+	local stop = ui.every(250, function()
+		if show_usage:peek() ~= false and not anim_paused() then
+			frame:set((frame:peek() + 1) % 4)
+		end
+	end)
+	pcall(ui.on_cleanup, stop)
+	return ui.image {
+		src = function(): string
+			return `hud/ember-{frame:get()}.png`
+		end,
+		w = 14,
+		h = 14,
+		shrink = 0,
+		fit = "contain",
+		label = "",
+	}
+end
+
 local function usage_section(): Node
 	return ui.column {
 		w_full = true,
 		gap = "$space.2",
-		ui.text { i18n.t("usage.title"), text_size = "$font.size.sm", weight = "$font.weight.semibold", color = "$text.secondary" },
+		ui.row {
+			items = "center",
+			gap = "$space.2",
+			usage_ember(),
+			ui.text { i18n.t("usage.title"), text_size = "$font.size.sm", weight = "$font.weight.semibold", color = "$text.secondary" },
+		},
 		ui.text {
 			function(): string
 				local err = (usage_box:get() or {}).err
@@ -425,6 +460,52 @@ end
 -- no autoboot, nothing on a timer.
 local DESKTOP_ACTIONS = { "start", "pause", "resume", "live", "restore_clicks", "stop", "status" }
 
+-- Managed updates: when the switch is on, the plugin asks the
+-- iskra-companion manager once — at load, and again whenever the switch
+-- is flipped on — to verify/install the exact pinned package. It never
+-- starts the pet here, never retries on a timer, and a failure stays
+-- visible with bootstrap guidance instead of being masked or falling
+-- back to an unmanaged zeron-pet.
+local sync_box = ui.state("iskra.desktop.sync", nil :: any)
+local sync_inflight = false
+local function maybe_sync()
+	if native_lock == nil then
+		sync_box:set({ kind = "missing_lock" })
+		return
+	end
+	if sync_inflight then
+		return
+	end
+	sync_inflight = true
+	sync_box:set({ kind = "running" })
+	local ok, err = pcall(function()
+		zeron.run(model.MANAGED_PROGRAM, model.sync_args(native_lock), { timeout = model.MANAGED_TIMEOUT }):after(function(result)
+			sync_inflight = false
+			sync_box:set(model.sync_result(result, native_lock.version))
+		end, function(run_err)
+			sync_inflight = false
+			sync_box:set({ kind = "failed", err = tostring(run_err) })
+		end)
+	end)
+	if not ok then
+		sync_inflight = false
+		sync_box:set({ kind = "failed", err = tostring(err) })
+	end
+end
+do
+	local was = desktop_auto_update:get() == true
+	if was then
+		maybe_sync()
+	end
+	ui.effect(function()
+		local en = desktop_auto_update:get() == true
+		if en and not was then
+			maybe_sync()
+		end
+		was = en
+	end)
+end
+
 -- The buttons' pending/result live at plugin level, not inside the
 -- section: a UI rebuild (a language change, a page remount) must not
 -- lose a running command's lock or its result. model.command_runner
@@ -442,6 +523,15 @@ local desktop_run = model.command_runner(function(action: string): any
 		args = table.clone(args)
 		table.insert(args, "--outfit")
 		table.insert(args, current_outfit())
+	end
+	if desktop_auto_update:peek() == true then
+		-- Managed mode: the verified manager dispatches the whitelisted
+		-- control against the exact pinned install. No unmanaged fallback
+		-- while the switch is on — a missing lock refuses visibly.
+		if native_lock == nil then
+			error(i18n.s("desktop.managed_missing"), 0)
+		end
+		return zeron.run(model.MANAGED_PROGRAM, model.exec_args(native_lock, args), { timeout = model.MANAGED_TIMEOUT })
 	end
 	return zeron.run("zeron-pet", args, { timeout = model.DESKTOP_TIMEOUT })
 end, function(state: any)
@@ -521,6 +611,37 @@ local function desktop_section(): Node
 	}
 end
 
+-- Managed-update status is independent of the buttons: the two switches
+-- stand alone, so this row lives outside the controls section under its
+-- own desktop_auto_update predicate.
+local function managed_status(): Node
+	return ui.column {
+		w_full = true,
+		gap = "$space.1",
+		ui.text {
+			function(): string
+				local s = sync_box:get()
+				if s == nil or s.kind == "running" then
+					return i18n.s("desktop.sync_running")
+				end
+				if s.kind == "done" then
+					return i18n.s("desktop.sync_ready", { version = tostring(s.version) })
+				end
+				if s.kind == "missing_lock" then
+					return i18n.s("desktop.managed_missing")
+				end
+				return i18n.s("desktop.sync_failed", { why = tostring(s.err) })
+			end,
+			text_size = "$font.size.xs",
+			color = function(): string
+				local s = sync_box:get()
+				return if s ~= nil and (s.kind == "failed" or s.kind == "missing_lock") then "$danger" else "$text.secondary"
+			end,
+		},
+		ui.text { i18n.t("desktop.sync_hint"), text_size = "$font.size.xs", color = "$text.tertiary" },
+	}
+end
+
 local function page_content(): Node
 	local function worst(): string
 		return model.aggregate(zeron.sessions())
@@ -558,6 +679,9 @@ local function page_content(): Node
 			ui.show(function(): boolean
 				return desktop_controls:get() == true
 			end, desktop_section()),
+			ui.show(function(): boolean
+				return desktop_auto_update:get() == true
+			end, managed_status()),
 		},
 	}
 end

@@ -44,7 +44,7 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_TYPE_MESSAGE, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateMutexW, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+    CreateMutexW, OpenMutexW, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -1300,26 +1300,46 @@ pub fn run(cli: Cli) -> i32 {
         .collect();
 
     let mutex_name = w(MUTEX_NAME);
+    // Control-only invocations NEVER create or hold the instance mutex:
+    // a cold-start --status racing the real pet must not become the
+    // owner the actual startup then forwards to. Probe first with a
+    // minimal SYNCHRONIZE open, close it before the pipe round-trip.
+    if cli::is_control_only(&cli) {
+        const SYNCHRONIZE_ONLY: u32 = 0x00100000;
+        let probe = unsafe { OpenMutexW(SYNCHRONIZE_ONLY, 0, mutex_name.as_ptr()) };
+        if probe.is_null() {
+            let err = unsafe { GetLastError() };
+            if err == ERROR_FILE_NOT_FOUND {
+                println!("zeron-pet: not running");
+                return 1;
+            }
+            eprintln!("zeron-pet: cannot probe the instance mutex (error {err})");
+            return 2;
+        }
+        unsafe { CloseHandle(probe) };
+        if let Some(code) = control_client(&raw_args) {
+            return code;
+        }
+        // The owner exists but its pipe is not up yet (or went away):
+        // there is still nothing for a control-only call to become.
+        println!("zeron-pet: not running");
+        return 1;
+    }
+
     let mutex = unsafe { CreateMutexW(std::ptr::null(), 1, mutex_name.as_ptr()) };
-    // A failed CreateMutexW proves no peer either — proceed as the pet
-    // rather than wrongly routing to the forwarding path.
-    let owned = mutex.is_null() || unsafe { GetLastError() } != ERROR_ALREADY_EXISTS;
+    // A real startup that cannot even create its mutex must abort
+    // loudly — never assume ownership of a null handle.
+    if mutex.is_null() {
+        let err = unsafe { GetLastError() };
+        eprintln!("zeron-pet: cannot create the instance mutex (error {err})");
+        return 2;
+    }
+    let owned = unsafe { GetLastError() } != ERROR_ALREADY_EXISTS;
     if !owned {
         if let Some(code) = control_client(&raw_args) {
             return code;
         }
-        if cli::is_control_only(&cli) {
-            println!("zeron-pet: not running");
-        } else {
-            eprintln!("zeron-pet: control channel unreachable");
-        }
-        return 1;
-    }
-    // First instance carrying only remote-control flags has nothing to
-    // control — same contract as the GTK HANDLES_COMMAND_LINE path.
-    if cli::is_control_only(&cli) {
-        println!("zeron-pet: not running");
-        unsafe { CloseHandle(mutex) };
+        eprintln!("zeron-pet: control channel unreachable");
         return 1;
     }
 

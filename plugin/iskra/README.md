@@ -9,17 +9,24 @@ SDK). Inside Zeron's window it draws:
   — only when the `desktop_controls` setting is on — buttons that run the
   separate `zeron-pet` helper on this device.
 
-Permissions it asks for: `ui.add`, `sessions.read`, `usage.read`,
-`pages.add`, `navigate`, `commands` (program: `zeron-pet`, run only on
-explicit clicks). No network, service, files, messages or accounts access.
+The commands permission names zeron-pet and iskra-companion. Unmanaged
+controls execute only on a click. Enabling managed desktop updates also
+allows a sync on load or opt-in; the manager can fetch the pinned native
+ZIP, but sync never starts the pet. The plugin requests no direct network
+permission.
 
 `model.luau` and `i18n.luau` are pure Lua 5.4 and are unit-tested outside
 Zeron: `lua plugin/iskra/tests/model_test.lua`,
 `lua plugin/iskra/tests/i18n_test.lua`, and
 `python3 plugin/iskra/tests/locales_test.py` (locale key/placeholder
-parity). `assets/animations.luau` and the `assets/v6/` frames come from
-the packaging step; without them the plugin shows no Iskra image (never a
-substitute).
+parity). By default `assets/wardrobe.luau` and the six-scene standing subset of
+the three 1.0 looks (Workshop default, Classic, Studio) come from the
+packaging step; legacy V6 builds instead use `assets/animations.luau`
+and `assets/v6/`. Without packaged art the plugin shows no Iskra image
+(never a substitute). The laptop art is the
+owner-approved Raspberry Flame, and `hud/ember-*.png` are Iskra original
+assets — the tiny decorative ember shared by the HUD, this plugin and
+the docs media.
 
 ## Agent usage visibility
 
@@ -53,10 +60,16 @@ their own language. The boundary: manifest labels stay English because
 Zeron's Settings page owns them; everything Iskra draws herself is
 translated.
 
-The desktop `zeron-pet` companion is a separate program; this plugin does
-not replace it, and the pet keeps running if the plugin is off. The
-packaged companion's `install.sh` puts `zeron-pet` on the PATH — the
-controls here need that, a bare `cargo build` doesn't provide it.
+The desktop companion is a separate program; this plugin does not replace
+it, and the pet keeps running if the plugin is off. Unmanaged controls
+need `zeron-pet` on the PATH — the packaged companion's `install.sh` puts
+it there, a bare `cargo build` doesn't. With managed desktop updates on,
+controls instead go through the verified `iskra-companion` manager
+against the exact pinned install — a one-time Python 3.11+ helper
+installed from the release wheel; sync verifies/installs but never
+starts the pet, and there is no unmanaged fallback while the switch is
+on. Non-start controls never touch the network: they may use the highest
+completed local install offline when the exact pin is not installed yet.
 
 Manual smoke for the command lock: with `desktop_controls` on, click
 `Status`, switch `language` while the command is still running, then
@@ -73,6 +86,6 @@ The Iskra artwork (`icon.svg`, `assets/` frames) is CC BY 4.0 — same
 holder, to the extent the owner holds applicable rights; full text in
 `LICENSE-ARTWORK` with covered assets and provenance caveats in
 `ARTWORK.md`. The vendored `zeron.luau` SDK stays under Zeron's own MIT
-license — see `THIRD_PARTY_NOTICES.md`. Third-party marks, including
-the Arch Linux mark depicted in some frames, are excluded —
-`TRADEMARKS.md` at the repository root.
+license — see `THIRD_PARTY_NOTICES.md`. Third-party marks are excluded —
+`TRADEMARKS.md` at the repository root; historical marks do not appear in
+the current artwork.

@@ -92,15 +92,6 @@ jobs:
             ! -path '*/.assets.*' -print0 \
             | sort -z | xargs -0 -r luau-compile --only-parse
 
-      # CI artifacts are not signed plugins or public GitHub Releases.
-      - name: Upload Unsigned Plugin Artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: iskra-unsigned-plugin-${{ github.run_id }}
-          path: dist/ci/
-          if-no-files-found: error
-          retention-days: 7
-
   rust-check:
     name: Linux Rust checks
     runs-on: ubuntu-24.04
@@ -156,6 +147,7 @@ jobs:
         run: |
           cargo fmt --check
           cargo test --offline --locked
+          cargo test --offline --locked --test shipped_wardrobe -- --ignored
           cargo clippy --offline --locked --all-targets -- -D warnings
 
   native-package:
@@ -211,7 +203,9 @@ jobs:
         run: cargo fetch --locked
 
       - name: Check Packaging And Delivery Scripts
-        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+          python3 -m unittest discover -s companion-manager/tests
 
       - name: Build Desktop Companion Without Launching
         run: |
@@ -226,6 +220,17 @@ jobs:
           cp target/release/zeron-pet-bar dist/ci/zeron-pet-bar-linux-x86_64
           cd dist/ci
           sha256sum iskra-desktop-*-linux-x86_64.tar.gz zeron-pet-bar-linux-x86_64 > SHA256SUMS
+
+      - name: Package managed Linux companion and bootstrap
+        run: |
+          python3 scripts/managed-packages.py build linux target/release/zeron-pet dist/managed
+          python3 scripts/managed-packages.py wheel dist/managed
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: iskra-managed-linux
+          path: dist/managed/
+          if-no-files-found: error
 
       # CI artifacts are not signed plugins or public GitHub Releases.
       - name: Upload Unsigned Native Artifact

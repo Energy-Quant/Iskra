@@ -103,9 +103,10 @@ artifacts or fork code.
 ## Packages and releases
 
 Portable plugin staging/toolkits build on three OS runners. Native desktop
-packages remain Linux/Wayland x86_64. There is no Windows/macOS desktop
-executable or claim that GTK layer-shell runs there. A native port is a
-separate engineering project.
+packages target Linux/Wayland x86_64 (GTK4 + gtk4-layer-shell) and
+Windows x86_64 (the reviewed Win32 layered-window port). There is no
+macOS desktop executable, and GTK layer-shell is not claimed beyond
+Wayland.
 
 Successful dev CI can create immutable `nightly-<sha>-<run>` prereleases.
 Nightly plugin ZIPs are visibly UNSIGNED developer previews. No signing keys

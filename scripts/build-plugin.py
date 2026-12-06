@@ -253,6 +253,14 @@ def _allowed(rel: Path) -> bool:
         )
     if parts[0] == "locales":
         return len(parts) == 2 and name.endswith(".json")
+    if parts[0] == "hud":
+        # The decorative ember poses: exactly these four, nothing else.
+        return len(parts) == 2 and name in {
+            "ember-0.png",
+            "ember-1.png",
+            "ember-2.png",
+            "ember-3.png",
+        }
     if parts[0] == "assets":
         return True
     return False

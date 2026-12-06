@@ -4,3 +4,4 @@
 *.gif binary
 # Frozen dependency texts retain upstream bytes and recorded hashes.
 third_party/rust-licenses/** -text -whitespace
+third_party/windows-extra/** -text -whitespace

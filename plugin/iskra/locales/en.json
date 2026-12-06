@@ -33,7 +33,7 @@
   },
   "desktop": {
     "title": "Desktop pet",
-    "hint": "These buttons run zeron-pet as you, on this device (Linux/Wayland helper). If it isn't installed, the packaged companion's install.sh puts zeron-pet on your PATH — building alone (cargo build / ./run.sh) does not. The pet is a separate program: it keeps running if this plugin is turned off, and its own --status output is the truth.",
+    "hint": "These buttons run zeron-pet as you, on this device (Linux/Wayland helper). If it isn't installed, the packaged companion's install.sh puts zeron-pet on your PATH — building alone (cargo build / ./run.sh) does not. The pet is a separate program: it keeps running if this plugin is turned off, and its own --status output is the truth. With managed updates on, the buttons instead go through the verified iskra-companion manager, on Linux or Windows.",
     "never": "Nothing run yet.",
     "running": "Running…",
     "exit": "exit {code}",
@@ -45,6 +45,11 @@
     "restore_clicks": "Restore clicks",
     "stop": "Stop",
     "status": "Status",
-    "outfit_note": "The start button launches the helper with the outfit chosen above; a running helper keeps its look until it is stopped and started again."
+    "outfit_note": "The start button launches the helper with the outfit chosen above; a running helper keeps its look until it is stopped and started again.",
+    "managed_missing": "Managed updates are on, but this package carries no pinned desktop companion lock.",
+    "sync_running": "Verifying the pinned desktop companion package…",
+    "sync_ready": "Desktop companion {version} verified and installed.",
+    "sync_failed": "Desktop companion update failed: {why}",
+    "sync_hint": "Managed updates need the one-time iskra-companion helper (Python 3.11+): pipx install iskra_companion_manager-1.0.0-py3-none-any.whl or python -m pip install --no-deps iskra_companion_manager-1.0.0-py3-none-any.whl."
   }
 }

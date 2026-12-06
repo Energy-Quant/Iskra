@@ -14,8 +14,11 @@ checks in linux.yml and privileged delivery in delivery.yml.
 - CI Gate: every required dependency must succeed. A skipped, cancelled or
   failed build does not qualify for a stable release or promotion.
 
-Current native desktop package: Linux/Wayland x86_64. Windows/macOS ZIPs
-contain a portable plugin/toolkit; they are not desktop executables.
+For 1.0.1, Linux/Wayland retains its standalone tarball. CI also builds
+separate Linux and Windows x86_64 companion ZIPs and pins their SHA-256
+digests in unsigned plugin staging before author review and signing.
+The OS-labelled plugin and toolkit ZIPs do not contain a native companion.
+Packaging and headless checks are not a Windows desktop smoke test.
 
 Stable/nightly delivery, source-SHA checks, signature review, App provisioning
 and active server rules are documented in DEVELOPMENT.md. Zeron private keys
