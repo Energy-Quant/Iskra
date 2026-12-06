@@ -32,7 +32,7 @@ if type(anims) ~= "table" then
 end
 -- The 1.0.0 wardrobe edition: assets/wardrobe.luau maps each look to the
 -- six standing keys the widget consumes. Absent in legacy/custom builds.
-local wardrobes = opt("./assets/wardrobe")
+local wardrobes = opt("assets/wardrobe.luau")
 if type(wardrobes) ~= "table" or type(wardrobes.Workshop) ~= "table" then
 	wardrobes = nil
 end
@@ -513,27 +513,33 @@ end
 local desktop_pending_box = ui.state("iskra.desktop.pending", false)
 local desktop_result_box = ui.state("iskra.desktop.result", nil :: any)
 
-local desktop_run = model.command_runner(function(action: string): any
-	local args = model.DESKTOP_COMMANDS[action]
-	if action == "start" and wardrobes ~= nil then
-		-- The look is a launch-time choice of the helper: it is passed
-		-- on start only, and a running helper changes outfit by restart.
-		-- Legacy/custom setups have no outfit selector and keep the
-		-- helper's plain start arguments.
-		args = table.clone(args)
-		table.insert(args, "--outfit")
-		table.insert(args, current_outfit())
-	end
+-- run_pet(args): one control invocation of the desktop helper. Managed
+-- mode dispatches through the verified manager against the exact pinned
+-- install — no unmanaged fallback while the switch is on, a missing lock
+-- refuses visibly; unmanaged mode runs zeron-pet from PATH.
+local function run_pet(args: { string }): any
 	if desktop_auto_update:peek() == true then
-		-- Managed mode: the verified manager dispatches the whitelisted
-		-- control against the exact pinned install. No unmanaged fallback
-		-- while the switch is on — a missing lock refuses visibly.
 		if native_lock == nil then
 			error(i18n.s("desktop.managed_missing"), 0)
 		end
 		return zeron.run(model.MANAGED_PROGRAM, model.exec_args(native_lock, args), { timeout = model.MANAGED_TIMEOUT })
 	end
 	return zeron.run("zeron-pet", args, { timeout = model.DESKTOP_TIMEOUT })
+end
+
+local desktop_run = model.command_runner(function(action: string): any
+	local args = model.DESKTOP_COMMANDS[action]
+	if action == "start" and wardrobes ~= nil then
+		-- The look is passed on start for a stopped helper; a running
+		-- wardrobe helper already followed the setting live through
+		-- --set-outfit, so this only matters for the cold start.
+		-- Legacy/custom setups have no outfit selector and keep the
+		-- helper's plain start arguments.
+		args = table.clone(args)
+		table.insert(args, "--outfit")
+		table.insert(args, current_outfit())
+	end
+	return run_pet(args)
 end, function(state: any)
 	desktop_pending_box:set(state.kind == "running")
 	if state.kind == "done" then
@@ -552,6 +558,56 @@ end, function(state: any)
 		end
 		desktop_result_box:set(st)
 	end
+end)
+
+-- A wardrobe look change reaches a running desktop pet without a
+-- restart: serial, coalescing --set-outfit controls. Only the outfit
+-- setting itself drives this — never a render, a load or the permission
+-- toggle — and the opt-in is re-checked at every send. Success (or the
+-- benign not-running answer: a stopped pet stays stopped) clears the
+-- setting's status; anything else stays visible.
+local outfit_send = model.outfit_updates(function(): boolean
+	return desktop_controls:peek() == true
+end, function(look: string): any
+	return run_pet({ "--set-outfit", look })
+end, function(kind: string, look: string, x: any)
+	local failed = nil
+	if kind == "refused" then
+		failed = tostring(x)
+	else
+		local r = if type(x) == "table" then x else nil
+		if r ~= nil and (r.status == 0 or (r.status == 1 and trim(r.stdout) == "zeron-pet: not running")) then
+			-- Success — or the benign not-running answer: a stopped pet
+			-- stays stopped. Either way the setting row clears.
+			zeron.set_status("outfit", nil)
+			return
+		end
+		if r ~= nil then
+			failed = trim(r.stderr)
+			if failed == "" then
+				failed = "exit " .. tostring(r.status)
+			end
+		else
+			failed = "?"
+		end
+	end
+	if #failed > 240 then
+		failed = string.sub(failed, 1, 240)
+	end
+	zeron.set_status("outfit", { badge = "!", tone = "danger", text = i18n.s("desktop.outfit_failed", { why = failed }) })
+end)
+
+zeron.on_setting(function(id: string, value: any, was: any)
+	if id ~= "outfit" or value == was then
+		return
+	end
+	if type(value) ~= "string" or not OUTFIT_ALLOW[value] then
+		return
+	end
+	if wardrobes == nil or desktop_controls:peek() ~= true then
+		return
+	end
+	outfit_send(value)
 end)
 
 local function desktop_section(): Node

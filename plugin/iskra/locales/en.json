@@ -45,11 +45,12 @@
     "restore_clicks": "Restore clicks",
     "stop": "Stop",
     "status": "Status",
-    "outfit_note": "The start button launches the helper with the outfit chosen above; a running helper keeps its look until it is stopped and started again.",
+    "outfit_note": "The start button launches the helper with the outfit chosen above; changing the outfit while it runs switches it live, without a restart. A stopped pet stays stopped.",
     "managed_missing": "Managed updates are on, but this package carries no pinned desktop companion lock.",
     "sync_running": "Verifying the pinned desktop companion package…",
     "sync_ready": "Desktop companion {version} verified and installed.",
     "sync_failed": "Desktop companion update failed: {why}",
-    "sync_hint": "Managed updates need the one-time iskra-companion helper (Python 3.11+): pipx install iskra_companion_manager-1.0.0-py3-none-any.whl or python -m pip install --no-deps iskra_companion_manager-1.0.0-py3-none-any.whl."
+    "sync_hint": "Managed updates need the one-time iskra-companion helper (Python 3.11+): pipx install iskra_companion_manager-1.0.1-py3-none-any.whl or python -m pip install --no-deps iskra_companion_manager-1.0.1-py3-none-any.whl. If you installed the 1.0.0 manager, upgrade it for live outfit switching.",
+    "outfit_failed": "Could not switch the running pet's outfit: {why}"
   }
 }

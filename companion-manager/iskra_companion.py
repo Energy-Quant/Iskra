@@ -347,6 +347,8 @@ def parse_pet_args(args):
         return list(args)
     if args == ['--click-through', 'off']:
         return list(args)
+    if len(args) == 2 and args[0] == '--set-outfit' and args[1] in OUTFITS:
+        return list(args)
     if args[0] == '--launch':
         rest = args[1:]
         if not rest:

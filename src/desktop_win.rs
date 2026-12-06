@@ -1103,6 +1103,15 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                             let d = last_display(&st.sh);
                             out = format!("{}\n", st.sh.borrow().status_line(&d));
                         }
+                        if let Some(look) = parsed.set_outfit.as_deref() {
+                            match st.sh.borrow_mut().switch_outfit(look) {
+                                Ok(()) => st.blit_key = None,
+                                Err(e) => {
+                                    code = 2;
+                                    err = format!("{e}\n");
+                                }
+                            }
+                        }
                         {
                             let mut s = st.sh.borrow_mut();
                             s.apply_cli(&parsed);

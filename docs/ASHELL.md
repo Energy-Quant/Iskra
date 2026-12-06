@@ -15,7 +15,10 @@ Use the installed helper's absolute path in your ashell CustomModule:
 `/home/YOUR_USER/.local/bin/zeron-pet-bar listen` for `listen_cmd`, and
 `/home/YOUR_USER/.local/bin/zeron-pet-bar action toggle` for a button/menu.
 Other supported actions: start, stop, pause, resume, click-through-on,
-click-through-off and live. Substitute your actual home path; ashell is
+click-through-off, live, outfit-workshop, outfit-classic and
+outfit-studio. The three outfit actions switch a running wardrobe
+companion live via --set-outfit — no restart, and a stopped pet stays
+stopped. Substitute your actual home path; ashell is
 not assumed to expand a tilde. No old project path or run.sh is needed.
 
 The helper defaults to `$HOME/.local/bin/zeron-pet`; `ISKRA_PET_BIN` can

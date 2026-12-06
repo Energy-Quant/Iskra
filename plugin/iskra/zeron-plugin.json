@@ -1,7 +1,7 @@
 {
   "id": "iskra",
   "name": "Iskra",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Iskra in Zeron: an animated companion mirroring chat status, agent usage as Zeron last read it, and opt-in controls for the separate zeron-pet desktop helper.",
   "icon": "icon.svg",
   "entry": "init.luau",
@@ -40,7 +40,7 @@
       "kind": "choice",
       "style": "select",
       "label": "Outfit",
-      "description": "Iskra's wardrobe look. Applies to the plugin at once; the desktop helper takes the look on its next start.",
+      "description": "Iskra's wardrobe look. Applies to the plugin at once; with desktop controls enabled, a running desktop companion switches without restarting.",
       "options": [
         {
           "value": "Workshop",

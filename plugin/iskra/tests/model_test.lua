@@ -569,6 +569,96 @@ eq(model.sync_result(nil, "1.0.1").kind, "failed", "sync_result: nil failed")
 eq(model.sync_result(nil, "1.0.1").err, "exit ?", "sync_result: nil err")
 eq(model.sync_result({ stdout = "no status" }, "1.0.1").err, "exit ?", "sync_result: missing status")
 
+
+-- ── outfit_updates: serial coalescing control traffic ────────────────
+local function fake_promise()
+	local p = { cbs = {} }
+	function p:after(ok, err)
+		table.insert(self.cbs, { ok = ok, err = err })
+		return self
+	end
+	function p:resolve(v)
+		for _, c in ipairs(self.cbs) do c.ok(v) end
+	end
+	function p:reject(e)
+		for _, c in ipairs(self.cbs) do c.err(e) end
+	end
+	return p
+end
+
+-- A in flight -> B -> C: only A and C are ever dispatched; once C is
+-- queued there is NO report about A, exactly one report after C.
+do
+	local sent, reports, promises = {}, {}, {}
+	local enabled = true
+	local update = model.outfit_updates(function()
+		return enabled
+	end, function(look)
+		table.insert(sent, look)
+		local p = fake_promise()
+		promises[look] = p
+		return p
+	end, function(kind, look, x)
+		table.insert(reports, kind .. ":" .. look)
+	end)
+	update("Workshop") -- A starts immediately
+	eq(#sent, 1, "outfit: first sent at once")
+	update("Classic") -- B queues
+	update("Studio") -- C replaces B
+	eq(#sent, 1, "outfit: still one in flight")
+	promises.Workshop:resolve({ status = 0, stdout = "", stderr = "" })
+	eq(#sent, 2, "outfit: only newest pending dispatched")
+	eq(sent[2], "Studio", "outfit: B coalesced away, C sent")
+	eq(#reports, 0, "outfit: no report about A once C queued")
+	promises.Studio:resolve({ status = 0, stdout = "", stderr = "" })
+	eq(#reports, 1, "outfit: exactly one report after C")
+	eq(reports[1], "done:Studio", "outfit: C reported done")
+
+	-- disabled while B queued: nothing further dispatches, no reports
+	sent, reports, promises = {}, {}, {}
+	enabled = true
+	update("Workshop")
+	update("Classic")
+	eq(#sent, 1, "outfit: A dispatched in second scenario")
+	enabled = false
+	promises.Workshop:resolve({ status = 0 })
+	eq(#sent, 1, "outfit: queued B dropped while disabled")
+	eq(#reports, 0, "outfit: no reports while disabled")
+	enabled = true
+	eq(#sent, 1, "outfit: re-enabling alone revives nothing")
+
+	-- rejection releases the lock for the next change
+	reports = {}
+	update("Workshop")
+	eq(#sent, 2, "outfit: dispatch resumes on a fresh change")
+	promises.Workshop:reject("denied")
+	eq(reports[#reports], "refused:Workshop", "outfit: refusal reported")
+	update("Studio")
+	eq(#sent, 3, "outfit: lock released after refusal")
+	-- nonzero result still unlocks (interpretation is the reporter's)
+	promises.Studio:resolve({ status = 2, stdout = "", stderr = "bad" })
+	update("Classic")
+	eq(#sent, 4, "outfit: lock released after nonzero exit")
+	promises.Classic:resolve({ status = 0 })
+end
+
+-- a synchronous send() error must release the lock too
+do
+	local calls = 0
+	local update = model.outfit_updates(function()
+		return true
+	end, function()
+		calls = calls + 1
+		if calls == 1 then
+			error("no program")
+		end
+		return fake_promise()
+	end, function() end)
+	update("Workshop")
+	update("Classic")
+	eq(calls, 2, "outfit: synchronous error releases the lock")
+end
+
 if failures > 0 then
 	os.exit(1)
 end

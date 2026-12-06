@@ -45,11 +45,12 @@
     "restore_clicks": "恢复点击",
     "stop": "停止",
     "status": "状态",
-    "outfit_note": "“启动”按钮会以上面选择的服装启动助手；已在运行的助手保持当前外观，直到停止后重新启动。",
+    "outfit_note": "“开始”按钮以上面选择的装扮启动助手；在其运行时更换装扮会实时切换，无需重启。已停止的桌面伙伴保持停止状态。",
     "managed_missing": "管理式更新已开启，但此包中没有锁定的桌面伙伴签署信息。",
     "sync_running": "正在验证锁定的桌面伙伴包…",
     "sync_ready": "桌面伙伴 {version} 已验证并安装。",
     "sync_failed": "桌面伙伴更新失败：{why}",
-    "sync_hint": "管理式更新需要一次性安装 iskra-companion 助手（Python 3.11+）：pipx install iskra_companion_manager-1.0.0-py3-none-any.whl 或 python -m pip install --no-deps iskra_companion_manager-1.0.0-py3-none-any.whl。"
+    "sync_hint": "管理式更新需要一次性安装 iskra-companion 助手（Python 3.11+）：pipx install iskra_companion_manager-1.0.1-py3-none-any.whl 或 python -m pip install --no-deps iskra_companion_manager-1.0.1-py3-none-any.whl。 如果已安装 1.0.0 版管理器，请升级以支持实时切换装扮。",
+    "outfit_failed": "无法切换正在运行的桌面伙伴的装扮：{why}"
   }
 }

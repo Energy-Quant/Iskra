@@ -76,6 +76,9 @@ fn controls_use_installed_cli_flags() {
         ("live", "--live"),
         ("click-through-on", "--click-through on"),
         ("click-through-off", "--click-through off"),
+        ("outfit-workshop", "--set-outfit Workshop"),
+        ("outfit-classic", "--set-outfit Classic"),
+        ("outfit-studio", "--set-outfit Studio"),
     ] {
         let f = Fixture::new();
         assert!(f

@@ -32,9 +32,10 @@ The optional panel bridge is documented in ASHELL.md.
 Wardrobe (1.0.0): the desktop ships three looks — Workshop, Classic and
 Studio — at the native 320 px camera. `zeron-pet --outfit Classic` picks
 a look at launch (default Workshop when the wardrobe is installed;
-`--outfit` never combines with `--assets`). The look is a launch-time
-choice: a running pet keeps its outfit until stopped and started again,
-so the plugin's desktop controls pass the selected look on start only.
+`--outfit` never combines with `--assets`). With desktop
+controls enabled the plugin forwards outfit changes to a running wardrobe
+pet (`--set-outfit`, 1.0.2+) without restarting it; a stopped pet stays
+stopped and still takes the look on its next start.
 The Zeron plugin's own Outfit setting switches the in-app widget at once;
 the plugin renders a six-scene standing subset per look while the full
 43-scene packs live in the desktop companion.
@@ -100,8 +101,8 @@ One-time bootstrap from the release wheel (not published on PyPI):
 
 ```
 # verify the wheel against the release SHA256SUMS first, then:
-pipx install ./iskra_companion_manager-1.0.0-py3-none-any.whl
-# or: python -m pip install --no-deps ./iskra_companion_manager-1.0.0-py3-none-any.whl
+pipx install ./iskra_companion_manager-1.0.1-py3-none-any.whl
+# or: python -m pip install --no-deps ./iskra_companion_manager-1.0.1-py3-none-any.whl
 ```
 
 Install it into a PATH-visible environment once; there is nothing to
