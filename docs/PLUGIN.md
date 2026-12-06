@@ -8,17 +8,22 @@ locally — see the generated guide at `~/.zeron/docs/plugins.md`
 
 ## What ships
 
-Two **separate** artifacts:
+The release line ships these artifacts (versioned `<v>` = the plugin's own
+version, 1.0.1 in this candidate):
 
 | artifact | produced by | contents |
 |---|---|---|
-| `dist/iskra-0.1.0/` (unsigned staging folder) | `scripts/build-plugin.py` | `zeron-plugin.json` (signature stripped), `init.luau`, `zeron.luau` (vendored SDK), `model.luau`, `i18n.luau`, `locales/`, `icon.svg`, `assets/animations.luau` + `assets/v6/` frames, `LICENSE`, `LICENSE-ARTWORK`, `ARTWORK.md`, `TRADEMARKS.md` (copied from the repo root, fail-closed if missing) |
-| `dist/iskra-desktop-0.1.0-linux-x86_64.tar.gz` | `scripts/build-companion.sh` | versioned `bin/zeron-pet`, `assets/v6/`, `install.sh`, `README.md`, `THIRD_PARTY_NOTICES.md`, `LICENSE`, `LICENSE-ARTWORK`, `ARTWORK.md`, `TRADEMARKS.md`, `licenses/` (vendored Rust-dependency license texts, `Cargo.lock`-pinned) |
+| `dist/iskra-<v>/` (unsigned staging folder) | `scripts/build-plugin.py` | `zeron-plugin.json` (signature stripped), `init.luau`, `zeron.luau`, `model.luau`, `i18n.luau`, `locales/`, `icon.svg`, generated `assets/` — 144 standing-loop PNGs (six scenes x three looks) plus the four `hud/` ember PNGs, the generated wardrobe index and the CI-written `desktop-lock.luau` pin — repo-root license files |
+| `dist/iskra-desktop-<v>-linux-x86_64.tar.gz` | `scripts/build-companion.sh` | versioned `bin/zeron-pet`, full `assets/` (V6 + the three 43-scene wardrobe packs), `install.sh`, docs, license notices |
+| `iskra-companion-<v>-<linux\|windows>-x86_64.zip` | `scripts/managed-packages.py` | the exact managed-update package: native binary, assets, licenses |
+| `iskra_companion_manager-1.0.0-py3-none-any.whl` | `scripts/managed-packages.py wheel` | the one-time Python 3.11+ manager, not published on PyPI |
 
 The plugin is the primary deliverable. The desktop companion is optional
-and only supports **Linux/Wayland** (wlroots layer-shell — Hyprland-class
-compositors). There is no macOS, Windows or X11 build, and GNOME support
-is not claimed.
+and runs on **Linux/Wayland** (wlroots layer-shell — Hyprland-class
+compositors) and on **Windows x86_64** via the reviewed Win32
+layered-window port (`src/desktop_win.rs`). There is no macOS or X11
+build, and GNOME support is not claimed. A Windows desktop smoke test
+remains a contributor handoff for this candidate.
 
 ## Plugin facts (Zeron 0.3.3)
 
@@ -28,13 +33,16 @@ is not claimed.
   `icon.svg` and generated `assets/`.
 - Manifest permissions requested: `ui.add`, `sessions.read`,
   `usage.read`, `pages.add`, `navigate`, `commands`.
-- The `commands` permission names the program `zeron-pet` in the
-  manifest's `commands` array (`["zeron-pet"]` — resolved by name on the
-  login shell's PATH, never a path). Commands run **as the user**, with
-  the user's sign-ins; Zeron's consent sheet names the program and warns
-  that it can do anything the user can. This is the plugin's most
+- The `commands` permission names the programs `zeron-pet` and
+  `iskra-companion` in the manifest's `commands` array (resolved by name
+  on the login shell's PATH, never a path). Commands run **as the user**,
+  with the user's sign-ins; Zeron's consent sheet names the program and
+  warns that it can do anything the user can. This is the plugin's most
   powerful permission — treat it accordingly. The plugin never runs a
-  shell or interpreter and does not declare `native`/`mcp`.
+  shell or interpreter and does not declare `native`/`mcp`. With managed
+  updates off only `zeron-pet` is ever invoked, on explicit clicks; the
+  manager runs solely while the opt-in `desktop_auto_update` switch is
+  on, and its sync never starts the pet.
 - The plugin UI does **not** read credentials, session logs or
   Zeron's usage cache file, and never calls Codex or any provider
   directly. Usage data comes only through cached `zeron.usage()` reads,
@@ -52,8 +60,8 @@ is not claimed.
   via `.zeron-plugin` files, signed plugin folders, or repository
   installs.
 - Plugin images are kept in the plugin's own folder — the generated
-  `assets/v6/` frames are referenced by `assets/animations.luau` as
-  `assets/v6/<relative .png>`.
+  wardrobe frames are referenced by the generated `assets/wardrobe.luau`;
+  legacy V6 builds instead use `assets/animations.luau` + `assets/v6/`.
 
 ## Desktop companion facts
 
@@ -62,20 +70,25 @@ is not claimed.
   (`--status`, `--pause`, `--resume`, `--live`, `--click-through`,
   `--demo`, `--pose`, `--quit`).
 - The plugin's desktop controls are opt-in (the `desktop_controls`
-  setting is off by default) and only ever invoke `zeron-pet` on
-  explicit clicks. Nothing auto-starts, there is no autostart, no
+  setting is off by default) and invoke `zeron-pet` on
+  explicit clicks while managed updates are off (`iskra-companion` while on). Nothing auto-starts, there is no autostart, no
   engine restart, and no forced stop.
 - **Disabling or removing the plugin does not terminate** a
   companion the user launched. The pet is stopped explicitly with
   `zeron-pet --quit`.
-- The plugin expects the helper on PATH as `zeron-pet` — installed by
-  the user via `install.sh` as `~/.local/bin/zeron-pet` →
-  `~/.local/lib/iskra-desktop/<version>/bin/zeron-pet`.
+- The unmanaged path expects the helper on PATH as `zeron-pet` —
+  installed by the user via `install.sh` as `~/.local/bin/zeron-pet` →
+  `~/.local/lib/iskra-desktop/<version>/bin/zeron-pet`. The managed path
+  instead uses immutable versioned directories under the platform data
+  root (`${XDG_DATA_HOME:-~/.local/share}/iskra/companions` or
+  `%LOCALAPPDATA%/Iskra/companions`), verified against the signed pin in
+  `assets/desktop-lock.luau` — see docs/INSTALLATION.md. Neither path
+  restarts or replaces an already running pet.
 
 ## Build
 
 ```sh
-# Plugin: generates plugin/iskra/assets/ + stages dist/iskra-0.1.0/
+# Plugin: generates plugin/iskra/assets/ + stages dist/iskra-1.0.1/
 python3 scripts/build-plugin.py                 # waits 30s for plugin sources
 python3 scripts/build-plugin.py --wait 0 --output /tmp/stage
 
@@ -91,8 +104,8 @@ scripts/build-companion.sh --binary /path/to/existing/zeron-pet
 
 `build-plugin.py` validates the V6 manifest (version 2, profile
 `iskra-v6`, all 38 animations × 8 frames, 256×256 RGBA PNGs with
-non-empty alpha, no path traversal or symlink escapes) **before** it
-touches anything, then rebuilds `plugin/iskra/assets/` atomically
+non-empty alpha, no path traversal or symlink escapes) and the three
+wardrobe manifests **before** it touches anything, then rebuilds `plugin/iskra/assets/` atomically
 (script-owned only) and stages an unsigned copy of the plugin folder in
 `dist/iskra-<version>/`. Staging excludes tests, temp files, dotfiles
 and secrets, and strips any stale `signature` — it never fabricates one.
@@ -114,8 +127,8 @@ temp `--prefix`, and absence of autostart. Rust-side tests
 **Companion:**
 
 ```sh
-tar -xzf dist/iskra-desktop-0.1.0-linux-x86_64.tar.gz
-cd iskra-desktop-0.1.0
+tar -xzf dist/iskra-desktop-1.0.1-linux-x86_64.tar.gz
+cd iskra-desktop-1.0.1
 ./install.sh                  # ~/.local by default
 ./install.sh --prefix DIR     # staged/test install
 ```
@@ -127,7 +140,7 @@ versions are preserved and the link is repointed.
 **Plugin (unsigned staging → live folder):**
 
 ```sh
-scripts/stage-plugin.sh --dist dist/iskra-0.1.0
+scripts/stage-plugin.sh --dist dist/iskra-1.0.1
 ```
 
 This preserves whatever is live at `~/.zeron/plugins/iskra` to
@@ -175,3 +188,5 @@ does not establish live verification of this snapshot. Signing, consent,
 latest-version live smoke and export review remain human release steps.
 See PUBLISHING.md for the exact sequence. No signed plugin is claimed
 until an inspected export is attached to a release.
+
+Real signing starts only from a main-CI release draft of the exact green SHA — never from a generic locally built staging folder.

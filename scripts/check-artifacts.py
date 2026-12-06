@@ -18,9 +18,34 @@ stages = list(artifacts.rglob('iskra-*/zeron-plugin.json'))
 if len(stages) != 1:
     raise ValueError('exactly one native unsigned plugin staging tree is required')
 stage = stages[0].parent
+subspec = importlib.util.spec_from_file_location('managed', ROOT / 'scripts/managed-packages.py')
+managed = importlib.util.module_from_spec(subspec); subspec.loader.exec_module(managed)
+managed.pin(artifacts, stage, verify=True, check_only=True)
+with tempfile.TemporaryDirectory() as scratch:
+    generated = Path(scratch)
+    managed.wheel(generated)
+    checked = next(generated.glob('*.whl'))
+    if managed.unique(artifacts, checked.name).read_bytes() != checked.read_bytes():
+        raise ValueError('bootstrap wheel differs from reviewed source')
 expected = {p.relative_to(stage).as_posix(): p.read_bytes() for p in stage.rglob('*') if p.is_file()}
 if 'signature' in json.loads(expected['zeron-plugin.json']):
     raise ValueError('CI staging must remain unsigned')
+# Identical runner outputs can still all contain the same obsolete artwork.
+widget_spec = importlib.util.spec_from_file_location('widget', ROOT / 'scripts/build-plugin.py')
+widget = importlib.util.module_from_spec(widget_spec); widget_spec.loader.exec_module(widget)
+packs = {look: lib_wardrobe.load(ROOT / 'assets/wardrobe' / look, look) for look in lib_wardrobe.LOOKS}
+widget_frames = {
+    f'assets/wardrobe/{look}/{frame}'
+    for look, pack in packs.items() for key in widget.WIDGET_KEYS
+    for frame in pack['animations'][key]['frames']
+}
+if {name for name in expected if name.startswith('assets/wardrobe/')} != widget_frames:
+    raise ValueError('staged widget frame inventory differs from source')
+for name in sorted(widget_frames):
+    if expected[name] != (ROOT / name).read_bytes():
+        raise ValueError(f'staged widget frame differs from source: {name}')
+if expected.get('assets/wardrobe.luau') != widget.render_wardrobe_module(packs).encode('utf-8'):
+    raise ValueError('staged widget frame order or timing differs from source')
 archives = list(artifacts.rglob('iskra-plugin-UNSIGNED-*.zip'))
 if len(archives) != 3 or {p.name for p in archives} != {f'iskra-plugin-UNSIGNED-{p}.zip' for p in ('linux', 'windows', 'macos')}:
     raise ValueError('missing or duplicated portable platform package')

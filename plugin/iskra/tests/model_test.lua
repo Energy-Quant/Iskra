@@ -530,7 +530,45 @@ local look2, anim2 = string.match(model.presence_key("Classic", model.anim_key("
 eq(look2, "Classic", "presence: look splits")
 eq(anim2, "standing_focus_laptop", "presence: anim splits")
 
-print(string.format("%d checks, %d failures", checks, failures))
+
+
+-- ── managed desktop updates ──────────────────────────────────────────
+local lock = {
+	version = "1.0.1",
+	linux = string.rep("a", 64),
+	windows = string.rep("b", 64),
+}
+ok(model.managed_lock(lock) ~= nil, "managed: valid lock accepted")
+eq(model.managed_lock(nil), nil, "managed: nil lock rejected")
+eq(model.managed_lock({}), nil, "managed: empty lock rejected")
+eq(model.managed_lock({ version = "1.0.1", linux = string.rep("a", 64), windows = "BAD" }), nil, "managed: bad hash rejected")
+eq(model.managed_lock({ version = "1.0", linux = string.rep("a", 64), windows = string.rep("b", 64) }), nil, "managed: bad version rejected")
+eq(model.managed_lock({ version = "1.0.1", linux = string.rep("A", 64), windows = string.rep("b", 64) }), nil, "managed: uppercase hash rejected")
+eq(table.concat(model.sync_args(lock), " "), "sync 1.0.1 " .. string.rep("a", 64) .. " " .. string.rep("b", 64), "managed: sync args")
+eq(table.concat(model.exec_args(lock, { "--launch", "--outfit", "Studio" }), " "),
+	"exec 1.0.1 " .. string.rep("a", 64) .. " " .. string.rep("b", 64) .. " -- --launch --outfit Studio", "managed: exec args")
+eq(model.MANAGED_PROGRAM, "iskra-companion", "managed: program name")
+ok(model.MANAGED_TIMEOUT >= 240, "managed: sync timeout budget")
+-- Existing unmanaged behavior is unchanged: the plain commands still map
+-- one-to-one onto zeron-pet arguments with the original timeout.
+eq(table.concat(model.DESKTOP_COMMANDS.start, " "), "--launch", "managed: unmanaged start untouched")
+eq(model.DESKTOP_TIMEOUT, 12, "managed: unmanaged timeout untouched")
+
+
+-- ── sync_result: resolved nonzero exits are failures, not success ────
+local r0 = model.sync_result({ status = 0, stdout = "", stderr = "" }, "1.0.1")
+eq(r0.kind, "done", "sync_result: zero status done")
+eq(r0.version, "1.0.1", "sync_result: version carried")
+eq(model.sync_result({ status = 2, stdout = "", stderr = "  hash mismatch  " }, "1.0.1").kind, "failed", "sync_result: nonzero failed")
+eq(model.sync_result({ status = 2, stdout = "", stderr = "  hash mismatch  " }, "1.0.1").err, "hash mismatch", "sync_result: stderr trimmed")
+local longerr = model.sync_result({ status = 1, stderr = string.rep("x", 500) }, "1.0.1")
+ok(#longerr.err <= 240, "sync_result: stderr capped")
+eq(model.sync_result({ status = 3, stderr = "" }, "1.0.1").err, "exit 3", "sync_result: bare status fallback")
+eq(model.sync_result({ status = 3 }, "1.0.1").err, "exit 3", "sync_result: missing stderr fallback")
+eq(model.sync_result(nil, "1.0.1").kind, "failed", "sync_result: nil failed")
+eq(model.sync_result(nil, "1.0.1").err, "exit ?", "sync_result: nil err")
+eq(model.sync_result({ stdout = "no status" }, "1.0.1").err, "exit ?", "sync_result: missing status")
+
 if failures > 0 then
 	os.exit(1)
 end

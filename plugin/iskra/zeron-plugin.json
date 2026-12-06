@@ -1,7 +1,7 @@
 {
   "id": "iskra",
   "name": "Iskra",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Iskra in Zeron: an animated companion mirroring chat status, agent usage as Zeron last read it, and opt-in controls for the separate zeron-pet desktop helper.",
   "icon": "icon.svg",
   "entry": "init.luau",
@@ -15,7 +15,8 @@
     "commands"
   ],
   "commands": [
-    "zeron-pet"
+    "zeron-pet",
+    "iskra-companion"
   ],
   "settings": [
     {
@@ -69,7 +70,15 @@
       "id": "desktop_controls",
       "kind": "switch",
       "label": "Desktop pet controls",
-      "description": "Buttons that run the separate zeron-pet helper (Linux/Wayland). Nothing runs until you click.",
+      "description": "Show buttons for explicit desktop actions. With managed updates off, they run zeron-pet from PATH.",
+      "default": false,
+      "section": "Desktop"
+    },
+    {
+      "id": "desktop_auto_update",
+      "kind": "switch",
+      "label": "Managed desktop updates",
+      "description": "Verify, install and run the exact pinned desktop companion through the iskra-companion manager instead of a manually installed zeron-pet. Nothing downloads until this is on.",
       "default": false,
       "section": "Desktop"
     },
@@ -194,11 +203,11 @@
         },
         {
           "value": "ru",
-          "label": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"
+          "label": "Русский"
         },
         {
           "value": "zh-Hans",
-          "label": "\u7b80\u4f53\u4e2d\u6587"
+          "label": "简体中文"
         }
       ],
       "default": "auto",

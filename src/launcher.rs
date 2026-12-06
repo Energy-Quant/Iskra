@@ -487,7 +487,7 @@ fn wait_ready(
                     .map(|p| format!("; last probe: {p}"))
                     .unwrap_or_default();
                 return Err(format!(
-                    "{} exited during launch ({status}){detail}",
+                    "{} exited during launch ({status}){detail}; run the same arguments without --launch to see the desktop diagnostic",
                     executable.display()
                 ));
             }
