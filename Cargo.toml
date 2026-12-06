@@ -1,6 +1,6 @@
 [package]
 name = "zeron-pet"
-version = "0.2.2"
+version = "1.0.0"
 edition = "2021"
 description = "Independent transparent Wayland desktop pet reporting Zeron chat status"
 license = "MIT"

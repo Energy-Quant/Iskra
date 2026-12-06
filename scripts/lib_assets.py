@@ -181,9 +181,10 @@ def resolve_frame(src_root, rel):
     return real
 
 
-def check_png(path):
-    """Validate one frame PNG with the stdlib only: 256x256, 8-bit RGBA
-    (color type 6), non-interlaced, and at least one pixel with alpha > 0."""
+def check_png(path, expected_size=FRAME_W):
+    """Validate one frame PNG with the stdlib only: square expected_size
+    (default 256), 8-bit RGBA (color type 6), non-interlaced, and at
+    least one pixel with alpha > 0."""
     path = Path(path)
     data = path.read_bytes()
     if len(data) < 33 or data[:8] != PNG_SIG:
@@ -192,8 +193,8 @@ def check_png(path):
     if ctype != b"IHDR" or length != 13:
         _fail(f"{path}: first chunk is not IHDR")
     w, h, bitd, colt, comp, filt, inter = struct.unpack(">IIBBBBB", data[16:29])
-    if (w, h) != (FRAME_W, FRAME_H):
-        _fail(f"{path}: {w}x{h}, expected {FRAME_W}x{FRAME_H}")
+    if (w, h) != (expected_size, expected_size):
+        _fail(f"{path}: {w}x{h}, expected {expected_size}x{expected_size}")
     if bitd != 8 or colt != 6:
         _fail(f"{path}: bitdepth {bitd} colortype {colt}, expected 8-bit RGBA")
     if comp != 0 or filt != 0:
@@ -219,7 +220,7 @@ def check_png(path):
         raw = zlib.decompress(bytes(idat))
     except zlib.error as e:
         _fail(f"{path}: corrupt image data: {e}")
-    stride = FRAME_W * 4
+    stride = expected_size * 4
     expected = h * (stride + 1)
     if len(raw) != expected:
         _fail(f"{path}: image data size {len(raw)}, expected {expected}")

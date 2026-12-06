@@ -1389,3 +1389,345 @@ class StagePluginTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ---------------------------------------------------------------- wardrobe
+
+import lib_wardrobe
+
+
+def wardrobe_manifest_dict(names=None):
+    names = names if names is not None else sorted(lib_wardrobe.SCENE_SET)
+    anims = {}
+    for n in names:
+        anims[n] = {
+            "frames": lib_wardrobe.canonical_frames(n),
+            "frame_ms": 170,
+            "playback": "loop",
+            "contact": [160, 307],
+        }
+    return {
+        "version": 3,
+        "profile": "iskra-wardrobe-320",
+        "frame_width": 320,
+        "frame_height": 320,
+        "logical_width": 320,
+        "logical_height": 320,
+        "animations": anims,
+    }
+
+
+def write_wardrobe_pack(root, manifest=None, png=None):
+    """A valid minimal wardrobe pack: manifest + 320px canonical frames."""
+    root = Path(root)
+    manifest = manifest if manifest is not None else wardrobe_manifest_dict()
+    png = png if png is not None else make_png(320, 320)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for entry in manifest["animations"].values():
+        for rel in entry["frames"]:
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(png)
+    return manifest
+
+
+class WardrobeValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iskra-wardrobe-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.pack = self.tmp / "assets/wardrobe/Workshop"
+        write_wardrobe_pack(self.pack)
+
+    def _load(self):
+        return lib_wardrobe.load(self.pack, "Workshop")
+
+    def test_valid_pack_loads_and_stages_exactly(self):
+        m = self._load()
+        self.assertEqual(len(m["animations"]), 43)
+        rels = lib_wardrobe.validate_frames(m, self.pack)
+        self.assertEqual(len(rels), 43 * 8)
+        dest = self.tmp / "staged"
+        lib_wardrobe.stage(self.pack, dest)
+        staged = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+        self.assertEqual(len(staged), 43 * 8 + 1)
+        self.assertIn("manifest.json", staged)
+        self.assertIn("frames/standing_idle/00.png", staged)
+        # byte-identical copy, no resampling
+        self.assertEqual(
+            (dest / "frames/standing_idle/00.png").read_bytes(),
+            (self.pack / "frames/standing_idle/00.png").read_bytes(),
+        )
+
+    def _expect_fail(self, mutate, tag):
+        m = wardrobe_manifest_dict()
+        mutate(m)
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        try:
+            self._load()
+        except lib_wardrobe.WardrobeError:
+            return
+        self.fail(f"{tag} accepted")
+
+    def test_missing_scene_rejected(self):
+        def mut(m):
+            del m["animations"]["dragged"]
+        self._expect_fail(mut, "missing scene")
+
+    def test_extra_scene_rejected(self):
+        def mut(m):
+            m["animations"]["dance_extra"] = m["animations"]["dragged"]
+        self._expect_fail(mut, "extra scene")
+
+    def test_wrong_frame_count_rejected(self):
+        def mut(m):
+            m["animations"]["standing_idle"]["frames"] = lib_wardrobe.canonical_frames("standing_idle")[:7]
+        self._expect_fail(mut, "7 frames")
+
+    def test_noncanonical_order_rejected(self):
+        def mut(m):
+            f = m["animations"]["standing_idle"]["frames"]
+            f[0], f[1] = f[1], f[0]
+        self._expect_fail(mut, "reordered")
+
+    def test_contact_out_of_bounds_rejected(self):
+        def mut(m):
+            m["animations"]["standing_idle"]["contact"] = [320, 307]
+        self._expect_fail(mut, "contact 320")
+
+    def test_frame_ms_bounds_rejected(self):
+        def mut(m):
+            m["animations"]["standing_idle"]["frame_ms"] = 5
+        self._expect_fail(mut, "frame_ms 5")
+
+    def test_wrong_png_size_rejected(self):
+        # rewrite all frames at 256px — legacy size must not pass for v3
+        write_wardrobe_pack(self.pack, png=make_png(256, 256))
+        m = wardrobe_manifest_dict()
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.validate_frames(self._load(), self.pack)
+
+    def test_missing_frame_rejected(self):
+        os.remove(self.pack / "frames/wall_left_idle/03.png")
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.validate_frames(self._load(), self.pack)
+
+    def test_symlinked_scene_dir_rejected(self):
+        victim = self.pack / "frames/dragged"
+        shutil.rmtree(victim)
+        os.symlink(self.pack / "frames/standing_idle", victim)
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            self._load()
+
+    def test_unknown_look_rejected(self):
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.load(self.pack, "Racing")
+
+
+def write_transition_cels(pack, route, count, png=None):
+    png = png if png is not None else make_png(320, 320)
+    d = Path(pack) / "transitions" / route
+    d.mkdir(parents=True, exist_ok=True)
+    for i in range(count):
+        (d / f"{i:02}.png").write_bytes(png)
+
+
+class WardrobeTransitionTests(unittest.TestCase):
+    ROUTE = "standing_idle-to-floor_idle"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iskra-trans-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.pack = self.tmp / "assets/wardrobe/Workshop"
+        write_wardrobe_pack(self.pack)
+
+    def _with_transitions(self, spec, write_cels=3):
+        m = wardrobe_manifest_dict()
+        if spec is not None:
+            m["transitions"] = {self.ROUTE: spec}
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        if write_cels:
+            write_transition_cels(self.pack, self.ROUTE, write_cels)
+        return m
+
+    def _valid_spec(self):
+        return {
+            "frames": [f"transitions/{self.ROUTE}/{i:02}.png" for i in range(3)],
+            "durations_ms": [100, 150, 100],
+            "exit_frame": 7,
+        }
+
+    def test_valid_transitions_validate_and_stage(self):
+        m = self._with_transitions(self._valid_spec())
+        loaded = lib_wardrobe.load(self.pack, "Workshop")
+        spec = loaded["transitions"][self.ROUTE]
+        self.assertEqual(spec["durations_ms"], [100, 150, 100])
+        self.assertEqual(spec["exit_frame"], 7)
+        rels = lib_wardrobe.validate_frames(loaded, self.pack)
+        # 43x8 loop frames + 3 cels, nothing else
+        self.assertEqual(len(rels), 43 * 8 + 3)
+        self.assertIn(f"transitions/{self.ROUTE}/00.png", rels)
+        dest = self.tmp / "staged"
+        lib_wardrobe.stage(self.pack, dest)
+        staged = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+        self.assertEqual(len(staged), 43 * 8 + 3 + 1, "only declared payload staged")
+        self.assertEqual(
+            (dest / f"transitions/{self.ROUTE}/01.png").read_bytes(),
+            (self.pack / f"transitions/{self.ROUTE}/01.png").read_bytes(),
+        )
+
+    def test_absent_transitions_valid(self):
+        loaded = lib_wardrobe.load(self.pack, "Workshop")
+        self.assertNotIn("transitions", loaded)
+
+    def test_explicit_null_transitions_rejected(self):
+        m = wardrobe_manifest_dict()
+        m["transitions"] = None
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.load(self.pack, "Workshop")
+
+    def _expect_fail(self, mutate, tag, write_cels=3):
+        spec = self._valid_spec()
+        mutate(spec)
+        m = wardrobe_manifest_dict()
+        m["transitions"] = {self.ROUTE: spec}
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        write_transition_cels(self.pack, self.ROUTE, write_cels)
+        try:
+            lib_wardrobe.load(self.pack, "Workshop")
+        except lib_wardrobe.WardrobeError:
+            return
+        self.fail(f"{tag} accepted")
+
+    def test_unknown_route_rejected(self):
+        m = wardrobe_manifest_dict()
+        m["transitions"] = {"standing_idle-to-wall_left_idle": self._valid_spec()}
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        write_transition_cels(self.pack, self.ROUTE, 3)
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.load(self.pack, "Workshop")
+
+    def test_bad_duration_rejected(self):
+        self._expect_fail(lambda s: s["durations_ms"].__setitem__(1, 5), "5ms duration")
+
+    def test_count_mismatch_rejected(self):
+        self._expect_fail(lambda s: s.__setitem__("durations_ms", [100]), "count mismatch")
+
+    def test_noncanonical_path_rejected(self):
+        def mut(s):
+            s["frames"][1] = "../escape.png"
+        self._expect_fail(mut, "escape path")
+
+    def test_exit_frame_out_of_range_rejected(self):
+        self._expect_fail(lambda s: s.__setitem__("exit_frame", 8), "exit_frame 8")
+
+    def test_missing_transition_frame_rejected(self):
+        m = self._with_transitions(self._valid_spec(), write_cels=2)
+        loaded = lib_wardrobe.load(self.pack, "Workshop")
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.validate_frames(loaded, self.pack)
+
+    def test_symlinked_transition_dir_rejected(self):
+        self._with_transitions(self._valid_spec())
+        victim = self.pack / "transitions" / self.ROUTE
+        shutil.rmtree(victim)
+        os.symlink(self.pack / "frames/standing_idle", victim)
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            lib_wardrobe.load(self.pack, "Workshop")
+
+
+class WardrobePluginBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iskra-wardrobe-build-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def _run(self, repo, *extra):
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS / "build-plugin.py"), "--repo-root",
+             str(repo), "--wait", "0", *extra],
+            capture_output=True, text=True,
+        )
+
+    def _repo_with_wardrobe(self, version="1.0.0"):
+        repo = self.tmp / "repo"
+        fixture_repo(repo)
+        # release-version plugin manifest
+        meta = json.loads((repo / "plugin/iskra/zeron-plugin.json").read_text())
+        meta["version"] = version
+        (repo / "plugin/iskra/zeron-plugin.json").write_text(json.dumps(meta), encoding="utf-8")
+        for look in lib_wardrobe.LOOKS:
+            write_wardrobe_pack(repo / "assets/wardrobe" / look)
+        return repo
+
+    def test_wardrobe_build_ships_trio_without_legacy_frames(self):
+        repo = self._repo_with_wardrobe()
+        r = self._run(repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        assets = repo / "plugin/iskra/assets"
+        mod = (assets / "wardrobe.luau").read_text()
+        self.assertIn("Workshop = {", mod)
+        self.assertIn("Classic = {", mod)
+        self.assertIn("Studio = {", mod)
+        self.assertIn('"assets/wardrobe/Workshop/frames/standing_idle/00.png"', mod)
+        self.assertIn("frame_ms = 170", mod)
+        # exactly 3 looks x 6 keys x 8 frames copied byte-identically
+        pngs = list((assets / "wardrobe").rglob("*.png"))
+        self.assertEqual(len(pngs), 3 * 6 * 8)
+        self.assertEqual(
+            (assets / "wardrobe/Workshop/frames/standing_idle/00.png").read_bytes(),
+            (repo / "assets/wardrobe/Workshop/frames/standing_idle/00.png").read_bytes(),
+        )
+        # no redundant legacy v6 PNGs in the default 1.0.0 plugin
+        self.assertFalse((assets / "v6").exists())
+        # staged plugin carries the wardrobe tree
+        stage = repo / "dist/iskra-1.0.0"
+        self.assertTrue((stage / "assets/wardrobe.luau").is_file())
+        self.assertTrue((stage / "assets/wardrobe/Studio/frames/standing_joy/07.png").is_file())
+
+    def test_staged_index_paths_exist_and_no_full_manifest(self):
+        repo = self._repo_with_wardrobe()
+        r = self._run(repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        stage = repo / "dist/iskra-1.0.0"
+        mod = (stage / "assets/wardrobe.luau").read_text()
+        # every frame path referenced by the index exists in the payload
+        import re
+        refs = re.findall(r'"(assets/wardrobe/[^"]+\.png)"', mod)
+        self.assertEqual(len(refs), 3 * 6 * 8)
+        for rel in refs:
+            self.assertTrue((stage / rel).is_file(), rel)
+        # no full 43-scene manifest leaks into the widget payload
+        for look in lib_wardrobe.LOOKS:
+            self.assertFalse(
+                (stage / "assets/wardrobe" / look / "manifest.json").exists(),
+                f"{look} manifest staged",
+            )
+        self.assertNotIn("wall_left_idle", mod)
+
+    def test_wardrobe_required_and_missing_fails_closed(self):
+        repo = self.tmp / "repo"
+        fixture_repo(repo)
+        meta = json.loads((repo / "plugin/iskra/zeron-plugin.json").read_text())
+        meta["version"] = "1.0.0"
+        (repo / "plugin/iskra/zeron-plugin.json").write_text(json.dumps(meta), encoding="utf-8")
+        # no assets/wardrobe at all: the 1.0.0 standard build must fail
+        r = self._run(repo)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("error", r.stderr.lower())
+
+    def test_partial_trio_fails_closed(self):
+        repo = self._repo_with_wardrobe()
+        shutil.rmtree(repo / "assets/wardrobe/Studio")
+        r = self._run(repo)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_custom_source_manifest_stays_legacy(self):
+        repo = self._repo_with_wardrobe()
+        r = self._run(repo, "--source-manifest", str(repo / "assets/v6/manifest.json"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        assets = repo / "plugin/iskra/assets"
+        self.assertTrue((assets / "animations.luau").is_file())
+        self.assertTrue((assets / "v6/build-test/frames/dragged/00.png").is_file())
+        self.assertFalse((assets / "wardrobe.luau").exists())

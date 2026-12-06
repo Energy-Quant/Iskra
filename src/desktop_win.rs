@@ -1339,12 +1339,19 @@ pub fn run(cli: Cli) -> i32 {
     usage::spawn_cache_reader(usage::cache_path(), tx_u, stop.clone());
 
     // ---- Shared state (same construction as the GTK run) ------------------
-    let asset_root = resolve_assets(&cli);
-    let set = assets::load(&asset_root, cli.scale);
+    let (asset_root, set, scale_u32) = match crate::desktop_shared::startup_assets(&cli) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("zeron-pet: {e}");
+            std::process::exit(2);
+        }
+    };
     for e in &set.errors {
         log::warn!("assets: {e}");
     }
-    let scale = cli.scale as i32;
+    let mut cli = cli;
+    cli.scale = scale_u32;
+    let scale = scale_u32 as i32;
     let win_w = set.logical_w as i32 * scale;
     let win_h = set.logical_h as i32 * scale;
     let sh = Rc::new(RefCell::new(Shared {
@@ -1381,6 +1388,7 @@ pub fn run(cli: Cli) -> i32 {
         cycle_demo: cli.cycle_demo.then(Instant::now),
         current_anim: "idle".to_string(),
         anim_elapsed: Duration::ZERO,
+        bridge: None,
         focus_elapsed: Duration::ZERO,
         ambient_elapsed: Duration::ZERO,
         joy_elapsed: Duration::ZERO,

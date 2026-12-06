@@ -38,10 +38,11 @@ const NOT_RUNNING: &str = "zeron-pet: not running";
 
 /// argv elements that consume the next element as a value. A literal
 /// `--launch` in that position is data, not a flag, and is preserved.
-const VALUE_FLAGS: [&str; 6] = [
+const VALUE_FLAGS: [&str; 7] = [
     "--assets",
     "--scale",
     "--monitor",
+    "--outfit",
     "--demo",
     "--pose",
     "--click-through",
@@ -734,6 +735,15 @@ mod tests {
         assert_eq!(
             strip_launch_flag(&args(&["--click-through", "--launch"])),
             args(&["--click-through", "--launch"])
+        );
+        // --outfit is a value flag: its value is data, even a literal --launch.
+        assert_eq!(
+            strip_launch_flag(&args(&["--launch", "--outfit", "Studio"])),
+            args(&["--outfit", "Studio"])
+        );
+        assert_eq!(
+            strip_launch_flag(&args(&["--outfit", "--launch"])),
+            args(&["--outfit", "--launch"])
         );
     }
 }
