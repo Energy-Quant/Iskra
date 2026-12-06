@@ -58,10 +58,14 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - run: |
-          rustup target add x86_64-pc-windows-gnullvm
-          cargo build --release --locked --target x86_64-pc-windows-gnullvm --bin zeron-pet
-          cargo test --release --locked --target x86_64-pc-windows-gnullvm --test shipped_wardrobe -- --ignored
+      - name: Build and check the native Windows companion
+        run: |
+          # Adding only the target to the runner's MSVC host omits the MinGW link libraries.
+          channel=$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          toolchain="${channel}-x86_64-pc-windows-gnullvm"
+          rustup toolchain install "$toolchain" --profile minimal
+          cargo "+$toolchain" build --release --locked --target x86_64-pc-windows-gnullvm --bin zeron-pet
+          cargo "+$toolchain" test --release --locked --target x86_64-pc-windows-gnullvm --test shipped_wardrobe -- --ignored
           python scripts/managed-packages.py build windows target/x86_64-pc-windows-gnullvm/release/zeron-pet.exe dist/managed
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
