@@ -146,11 +146,22 @@ struct Session {
 }
 
 fn spawn_session(cfg: &McpConfig) -> Result<Session, TransportError> {
-    let mut child = Command::new(&cfg.program)
+    let mut command = Command::new(&cfg.program);
+    command
         .args(&cfg.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        // The transport is a console-subsystem child of a console-less pet;
+        // without this Windows allocates it a visible console window that
+        // reappears on every reconnect. Piped stdio is unaffected.
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command
         .spawn()
         .map_err(|e| TransportError::Spawn(format!("{}: {e}", cfg.program.display())))?;
     let stdin = child
