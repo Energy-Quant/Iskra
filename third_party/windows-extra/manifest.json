@@ -2,7 +2,7 @@
   "schema": 1,
   "target": "x86_64-pc-windows-gnullvm",
   "scope": "Windows normal/build registry packages not covered by the bundled Linux snapshot",
-  "cargo_lock_sha256": "b509c7fc06be2d2d69060b3025f075f17147b6cbb947d8e6d59664f8c2abb3b3",
+  "cargo_lock_sha256": "2e050a0070b6884daab3668fedde330670c42fd0fd5497a42ed3dc72f00c8896",
   "packages": [
     {
       "name": "anstyle-wincon",

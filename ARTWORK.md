@@ -16,7 +16,8 @@ and developer documentation are under the MIT license — see
 The CC BY 4.0 grant applies to the original Iskra artwork, including:
 
 - `assets/wardrobe/` — the original full-figure Workshop, Classic and
-  Studio drawings, projected from their 640 px masters onto a common
+  Studio drawings, including animated adaptations generated with
+  OpenAI Images from Quant's character references, registered on a common
   320 px canvas. The same runtime drawings are used by the companion
   and, for the standing status clips, by the plugin;
 - `assets/v6/` — the current V6 artwork set (38 animations × 8 frames,

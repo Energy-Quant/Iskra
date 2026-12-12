@@ -1431,6 +1431,29 @@ def write_wardrobe_pack(root, manifest=None, png=None):
     return manifest
 
 
+NATIVE_BEATS = [240, 180, 170, 170, 210, 180, 170, 170, 220]
+
+
+def write_mixed_idle(pack):
+    """Rewrite standing_idle as a native 9-frame loop with per-frame beats,
+    adding the ninth fixture PNG alongside the existing eight."""
+    pack = Path(pack)
+    m = json.loads((pack / "manifest.json").read_text())
+    entry = m["animations"]["standing_idle"]
+    entry["frames"] = lib_wardrobe.canonical_frames("standing_idle", 9)
+    entry["frame_ms"] = round(sum(NATIVE_BEATS) / 9)
+    entry["durations_ms"] = list(NATIVE_BEATS)
+    (pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    (pack / "frames/standing_idle/08.png").write_bytes(make_png(320, 320))
+    return m
+
+
+def native_idle_mut(entry):
+    entry["frames"] = lib_wardrobe.canonical_frames("standing_idle", 9)
+    entry["frame_ms"] = round(sum(NATIVE_BEATS) / 9)
+    entry["durations_ms"] = list(NATIVE_BEATS)
+
+
 class WardrobeValidationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iskra-wardrobe-test-"))
@@ -1522,6 +1545,106 @@ class WardrobeValidationTests(unittest.TestCase):
     def test_unknown_look_rejected(self):
         with self.assertRaises(lib_wardrobe.WardrobeError):
             lib_wardrobe.load(self.pack, "Racing")
+
+    def test_native_nine_frame_loop_loads_and_stages(self):
+        write_mixed_idle(self.pack)
+        m = self._load()
+        entry = m["animations"]["standing_idle"]
+        self.assertEqual(entry["durations_ms"], NATIVE_BEATS)
+        self.assertEqual(len(entry["frames"]), 9)
+        rels = lib_wardrobe.validate_frames(m, self.pack)
+        self.assertEqual(len(rels), 43 * 8 + 1)
+        dest = self.tmp / "staged-native"
+        lib_wardrobe.stage(self.pack, dest)
+        self.assertEqual(
+            (dest / "frames/standing_idle/08.png").read_bytes(),
+            (self.pack / "frames/standing_idle/08.png").read_bytes(),
+        )
+
+    def test_native_exit_frame_eight_valid(self):
+        write_mixed_idle(self.pack)
+        m = json.loads((self.pack / "manifest.json").read_text())
+        route = "standing_idle-to-standing_focus_laptop"
+        m["transitions"] = {route: {
+            "frames": [f"transitions/{route}/{i:02}.png" for i in range(3)],
+            "durations_ms": [100, 150, 100],
+            "exit_frame": 8,
+        }}
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        write_transition_cels(self.pack, route, 3)
+        loaded = self._load()
+        self.assertEqual(loaded["transitions"][route]["exit_frame"], 8)
+
+    def _expect_native_fail(self, mutate, tag):
+        def mut(m):
+            entry = m["animations"]["standing_idle"]
+            native_idle_mut(entry)
+            mutate(entry)
+        self._expect_fail(mut, tag)
+
+    def test_native_missing_durations_rejected(self):
+        self._expect_native_fail(lambda e: e.pop("durations_ms"), "missing durations_ms")
+
+    def test_native_duration_count_mismatch_rejected(self):
+        self._expect_native_fail(lambda e: e["durations_ms"].pop(), "eight beats")
+
+    def test_native_bool_duration_rejected(self):
+        self._expect_native_fail(lambda e: e["durations_ms"].__setitem__(0, True), "bool beat")
+
+    def test_native_zero_duration_rejected(self):
+        self._expect_native_fail(lambda e: e["durations_ms"].__setitem__(0, 0), "0ms beat")
+
+    def test_native_overmax_duration_rejected(self):
+        self._expect_native_fail(
+            lambda e: e["durations_ms"].__setitem__(0, lib_assets.FRAME_MS_MAX + 1), "overmax beat")
+
+    def test_legacy_durations_list_rejected(self):
+        def mut(m):
+            m["animations"]["standing_idle"]["durations_ms"] = [170] * 8
+        self._expect_fail(mut, "durations_ms on legacy loop")
+
+    def test_noncanonical_ninth_rejected(self):
+        def mut(m):
+            entry = m["animations"]["standing_idle"]
+            native_idle_mut(entry)
+            entry["frames"][8] = "frames/standing_idle/09.png"
+        self._expect_fail(mut, "noncanonical ninth")
+
+    def test_native_wrong_mean_rejected(self):
+        def mut(m):
+            entry = m["animations"]["standing_idle"]
+            native_idle_mut(entry)
+            entry["frame_ms"] = round(sum(NATIVE_BEATS) / 9) + 1
+        self._expect_fail(mut, "wrong mean frame_ms")
+
+    BRIDGE = "standing_idle-to-floor_idle"
+
+    def _native_bridge(self, cels, exit_frame):
+        write_mixed_idle(self.pack)
+        m = json.loads((self.pack / "manifest.json").read_text())
+        m["transitions"] = {self.BRIDGE: {
+            "frames": [f"transitions/{self.BRIDGE}/{i:02}.png" for i in range(cels)],
+            "durations_ms": [130] * cels,
+            "exit_frame": exit_frame,
+        }}
+        (self.pack / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        write_transition_cels(self.pack, self.BRIDGE, cels)
+
+    def test_native_bridge_nine_frames_exit_seven_valid(self):
+        self._native_bridge(9, 7)
+        loaded = self._load()
+        self.assertEqual(loaded["transitions"][self.BRIDGE]["exit_frame"], 7)
+        self.assertEqual(len(loaded["transitions"][self.BRIDGE]["frames"]), 9)
+
+    def test_native_bridge_exit_eight_rejected(self):
+        self._native_bridge(9, 8)
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            self._load()
+
+    def test_native_bridge_three_cels_rejected(self):
+        self._native_bridge(3, 7)
+        with self.assertRaises(lib_wardrobe.WardrobeError):
+            self._load()
 
 
 def write_transition_cels(pack, route, count, png=None):
@@ -1684,6 +1807,23 @@ class WardrobePluginBuildTests(unittest.TestCase):
         stage = repo / "dist/iskra-1.0.0"
         self.assertTrue((stage / "assets/wardrobe.luau").is_file())
         self.assertTrue((stage / "assets/wardrobe/Studio/frames/standing_joy/07.png").is_file())
+
+    def test_mixed_native_idle_stages_ninth_frame_and_beats(self):
+        repo = self._repo_with_wardrobe()
+        write_mixed_idle(repo / "assets/wardrobe/Workshop")
+        r = self._run(repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        assets = repo / "plugin/iskra/assets"
+        mod = (assets / "wardrobe.luau").read_text()
+        self.assertIn('"assets/wardrobe/Workshop/frames/standing_idle/08.png"', mod)
+        self.assertIn('durations_ms = {240, 180, 170, 170, 210, 180, 170, 170, 220}', mod)
+        # 3 looks x 6 keys x 8 legacy frames + the one native ninth frame
+        pngs = list((assets / "wardrobe").rglob("*.png"))
+        self.assertEqual(len(pngs), 3 * 6 * 8 + 1)
+        self.assertEqual(
+            (assets / "wardrobe/Workshop/frames/standing_idle/08.png").read_bytes(),
+            (repo / "assets/wardrobe/Workshop/frames/standing_idle/08.png").read_bytes(),
+        )
 
     def test_init_resolves_wardrobe_index_as_zgx(self):
         # The real init.luau must reference the wardrobe index in a form

@@ -9,11 +9,11 @@ locally — see the generated guide at `~/.zeron/docs/plugins.md`
 ## What ships
 
 The release line ships these artifacts (versioned `<v>` = the plugin's own
-version, 1.0.2 in this candidate):
+version, 1.1.0 in this candidate):
 
 | artifact | produced by | contents |
 |---|---|---|
-| `dist/iskra-<v>/` (unsigned staging folder) | `scripts/build-plugin.py` | `zeron-plugin.json` (signature stripped), `init.luau`, `zeron.luau`, `model.luau`, `i18n.luau`, `locales/`, `icon.svg`, generated `assets/` — 144 standing-loop PNGs (six scenes x three looks) plus the four `hud/` ember PNGs, the generated wardrobe index and the CI-written `desktop-lock.luau` pin — repo-root license files |
+| `dist/iskra-<v>/` (unsigned staging folder) | `scripts/build-plugin.py` | `zeron-plugin.json` (signature stripped), `init.luau`, `zeron.luau`, `model.luau`, `i18n.luau`, `locales/`, `icon.svg`, generated `assets/` — manifest-declared standing-loop PNGs (six scenes x three looks, eight or nine frames per scene) plus the four `hud/` ember PNGs, the generated wardrobe index and the CI-written `desktop-lock.luau` pin — repo-root license files |
 | `dist/iskra-desktop-<v>-linux-x86_64.tar.gz` | `scripts/build-companion.sh` | versioned `bin/zeron-pet`, full `assets/` (V6 + the three 43-scene wardrobe packs), `install.sh`, docs, license notices |
 | `iskra-companion-<v>-<linux\|windows>-x86_64.zip` | `scripts/managed-packages.py` | the exact managed-update package: native binary, assets, licenses |
 | `iskra_companion_manager-1.0.1-py3-none-any.whl` | `scripts/managed-packages.py wheel` | the one-time Python 3.11+ manager, not published on PyPI |
@@ -88,7 +88,7 @@ remains a contributor handoff for this candidate.
 ## Build
 
 ```sh
-# Plugin: generates plugin/iskra/assets/ + stages dist/iskra-1.0.2/
+# Plugin: generates plugin/iskra/assets/ + stages dist/iskra-1.1.0/
 python3 scripts/build-plugin.py                 # waits 30s for plugin sources
 python3 scripts/build-plugin.py --wait 0 --output /tmp/stage
 
@@ -127,8 +127,8 @@ temp `--prefix`, and absence of autostart. Rust-side tests
 **Companion:**
 
 ```sh
-tar -xzf dist/iskra-desktop-1.0.2-linux-x86_64.tar.gz
-cd iskra-desktop-1.0.2
+tar -xzf dist/iskra-desktop-1.1.0-linux-x86_64.tar.gz
+cd iskra-desktop-1.1.0
 ./install.sh                  # ~/.local by default
 ./install.sh --prefix DIR     # staged/test install
 ```
@@ -140,7 +140,7 @@ versions are preserved and the link is repointed.
 **Plugin (unsigned staging → live folder):**
 
 ```sh
-scripts/stage-plugin.sh --dist dist/iskra-1.0.2
+scripts/stage-plugin.sh --dist dist/iskra-1.1.0
 ```
 
 This preserves whatever is live at `~/.zeron/plugins/iskra` to
