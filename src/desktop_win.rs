@@ -738,10 +738,9 @@ fn on_tick(st: &mut AppState) {
             st.hud_key = key;
             st.hud_dirty = true;
         }
-        let mut force_blit = false;
         if let Some(p) = s.poll_assets() {
             resized = p.resized;
-            force_blit = true;
+            st.blit_key = None;
         }
         // Frame pixels are big; copy and present them only when the visible
         // content actually changed (anim, frame index or position). The key
@@ -753,7 +752,7 @@ fn on_tick(st: &mut AppState) {
             sprite_pos.0,
             sprite_pos.1,
         ));
-        if force_blit || st.blit_key != blit_key {
+        if st.blit_key != blit_key {
             frame = s.current_frame();
         } else {
             frame = None;
@@ -1418,6 +1417,8 @@ pub fn run(cli: Cli) -> i32 {
         current_anim: "idle".to_string(),
         anim_elapsed: Duration::ZERO,
         bridge: None,
+        handoff: None,
+        drag_idle: None,
         focus_elapsed: Duration::ZERO,
         ambient_elapsed: Duration::ZERO,
         joy_elapsed: Duration::ZERO,

@@ -7,9 +7,9 @@ sets up camp on your Linux desktop. She watches the build so you don't have
 to. Glaring at red CI is a personality trait, not a repair strategy — but it
 does pair nicely with the `wall_right_sadness` animation set.
 
-![Workshop, Classic and Studio standing idle, side by side at their real playback tempo](docs/media/wardrobe-idle.gif)
+![Workshop, Classic and Studio standing idle, side by side at their authored tempo](docs/media/wardrobe-idle.gif)
 
-*The three 1.0 looks idling at their honest frame timing. The widget switches
+*The three looks at their authored idle timings, without desktop pauses. The widget switches
 immediately; with desktop controls enabled, a running wardrobe companion
 switches without restarting. A stopped pet stays stopped.*
 

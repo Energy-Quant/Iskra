@@ -744,3 +744,112 @@ fn v3_missing_transition_frame_rejects_whole_set() {
     assert!(!set.errors.is_empty());
     assert!(set.animations.is_empty(), "whole v3 rejected");
 }
+
+fn timed_manifest() -> serde_json::Value {
+    use serde_json::json;
+    let mut m: serde_json::Value =
+        serde_json::from_str(&v3_manifest_json(default_v3_entry)).unwrap();
+    for key in ["standing_idle", "floor_idle"] {
+        let entry = &mut m["animations"][key];
+        entry["frames"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(format!("frames/{key}/08.png")));
+        entry["durations_ms"] = json!([120, 70, 160, 100, 210, 80, 90, 130, 170]);
+        entry["frame_ms"] = json!(126); // 1130 / 9
+    }
+    for route in ["standing_idle-to-floor_idle", "floor_idle-to-standing_idle"] {
+        m["transitions"][route] = json!({
+            "frames": (0..9).map(|i| format!("transitions/{route}/{i:02}.png")).collect::<Vec<_>>(),
+            "durations_ms": [120, 80, 100, 150, 140, 130, 80, 90, 110],
+            "exit_frame": 7,
+        });
+    }
+    m
+}
+
+#[test]
+fn v3_native_loop_and_bridge_load_alongside_legacy() {
+    let dir = tmpdir("v3-native-timing");
+    write_v3_frames(&dir, 320);
+    let manifest = timed_manifest();
+    for key in ["standing_idle", "floor_idle"] {
+        write_frame(&dir.join(format!("frames/{key}/08.png")), 320, 320, true);
+    }
+    for route in manifest["transitions"].as_object().unwrap().keys() {
+        write_transition_cels(&dir, route, 9);
+    }
+    std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+    let pack = load(&dir, 1);
+    assert!(pack.errors.is_empty(), "{:?}", pack.errors);
+    assert_eq!(pack.animations["standing_idle"].frames.len(), 9);
+    assert_eq!(
+        pack.animations["standing_idle-to-floor_idle"].frames.len(),
+        9
+    );
+    assert_eq!(pack.animations["standing_joy"].frames.len(), 8);
+    std::fs::remove_file(dir.join("frames/floor_idle/08.png")).unwrap();
+    assert!(load(&dir, 1).pending());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn v3_native_manifest_rejects_malformed_timing_and_paths() {
+    use serde_json::json;
+    let base = timed_manifest();
+    let parsed = parse_manifest(&base.to_string()).unwrap();
+    assert_eq!(
+        parsed.animations["standing_idle"].durations_ms.unwrap()[8],
+        170
+    );
+    for (field, bad) in [
+        ("durations_ms", json!(null)),
+        ("durations_ms", json!([])),
+        (
+            "durations_ms",
+            json!([100, 100, 100, 100, 100, 100, 100, 100, 29]),
+        ),
+        (
+            "durations_ms",
+            json!([100, 100, 100, 100, 100, 100, 100, 100, 2001]),
+        ),
+        (
+            "durations_ms",
+            json!([100, 100, 100, 100, 100, 100, 100, 100, 100.1]),
+        ),
+        ("frame_ms", json!(125)),
+    ] {
+        let mut m = base.clone();
+        m["animations"]["standing_idle"][field] = bad;
+        assert!(parse_manifest(&m.to_string()).is_err(), "{field}");
+    }
+    let mut m = base.clone();
+    m["animations"]["standing_idle"]
+        .as_object_mut()
+        .unwrap()
+        .remove("durations_ms");
+    assert!(parse_manifest(&m.to_string()).is_err());
+    let mut m = base.clone();
+    m["animations"]["standing_idle"]["frames"][8] = json!("frames/standing_idle/8.png");
+    assert!(parse_manifest(&m.to_string()).is_err());
+
+    let route = "standing_idle-to-floor_idle";
+    let mut m = base.clone();
+    m["transitions"][route]["exit_frame"] = json!(8);
+    assert!(parse_manifest(&m.to_string()).is_err());
+    let mut m = base.clone();
+    for field in ["frames", "durations_ms"] {
+        m["transitions"][route][field].as_array_mut().unwrap().pop();
+    }
+    assert!(parse_manifest(&m.to_string()).is_err());
+
+    // A non-posture route may use the ninth source frame.
+    let route = "standing_idle-to-standing_focus_laptop";
+    let mut m = base;
+    m["transitions"][route] = json!({
+        "frames": [format!("transitions/{route}/00.png")], "durations_ms": [110], "exit_frame": 8
+    });
+    assert!(parse_manifest(&m.to_string()).is_ok());
+    m["transitions"][route]["exit_frame"] = json!(9);
+    assert!(parse_manifest(&m.to_string()).is_err());
+}
