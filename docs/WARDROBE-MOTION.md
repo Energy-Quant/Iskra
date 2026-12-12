@@ -1,12 +1,32 @@
 # Wardrobe movement references
 
+## Native motion candidate (1.1.0)
+
+The new loops are nine-frame animated adaptations of Quant's Iskra artwork,
+not one-to-one copies of the eight-column reference tracks below. The
+importer removes the dark preview matte and places the drawings on the
+320 px transparent canvas. The V3 manifest keeps `frame_ms` for compatibility;
+`durations_ms` supplies one duration per drawing for nine-frame scenes.
+Eight-frame scenes retain their constant interval. The desktop plays the
+two independent sit/rise sequences once. The widget only stages standing
+status loops, not placement transitions.
+
+Two Classic corner loops are offline repairs from their own takes, never
+mirrored: the upper-right toe caps are composited from intact exposures of the
+same performance with a feathered join, and the lower-right floor-resting arm is
+replaced by the wall-braced arm of the same look's right-wall idle, anchored at
+the shoulder. The Studio sit/rise sequences rescale per frame between the two
+idle junctions with a smoothstep interpolation, recentered around the feet.
+
+## Earlier movement studies
+
 Classic and Studio use eight-column reference strips decoded from actual recordings. Each column specifies the original zero-based presentation-order frame and timestamp (seconds). Where two tracks are specified, the first establishes body support and the second informs the gesture. This is video-guided full-figure drawing, not automatic motion capture. A hand close-up does not supply leg motion. Expressions, costume dynamics, interactions with props and the return to the loop boundary are staged for Iskra. The Workshop set is retained as the comparison baseline and does not claim this per-column mapping.
 
 The following records describe the generation inputs, not measured joint coordinates of the finished drawings. No source images, video or performers’ likenesses are included. See the [Pexels license](https://www.pexels.com/license/) for the credited source recordings.
 
 ## Reference tracks
 
-The V3 release holds each drawing for roughly one third longer than the
+The earlier eight-frame V3 release holds each drawing for roughly one third longer than the
 motion study: multiply each original duration by 4/3, then round once to
 the nearest 10 ms. This applies to loops and the individual beats of each
 native transition. For example, standing idle is 230 ms per drawing

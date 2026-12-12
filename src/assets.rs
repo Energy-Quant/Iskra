@@ -51,12 +51,14 @@ pub const V2_MAX_FRAME_MS: u64 = 2000;
 
 /// V3 (iskra-wardrobe-320) profile: native 320x320 RGBA masters presented
 /// on a 320x320 logical surface — the 1.0.0 wardrobe camera. Exactly the
-/// 38 V2 scene keys plus five edge/corner extension keys, 8 frames each,
+/// 38 V2 scene keys plus five edge/corner extension keys,
 /// canonical ordered paths frames/<key>/NN.png.
 pub const V3_FRAME: u32 = 320;
 pub const V3_LOGICAL: u32 = 320;
 pub const V3_PROFILE: &str = "iskra-wardrobe-320";
 pub const V3_FRAMES_PER_ANIM: usize = 8;
+pub use crate::loop_timing::V3_TIMED_FRAMES;
+const V3_COUNTS: &[usize] = &[V3_FRAMES_PER_ANIM, V3_TIMED_FRAMES];
 pub const V3_EXTRA: [&str; 5] = [
     "top_edge_idle",
     "corner_top_left_idle",
@@ -76,8 +78,8 @@ pub fn v3_names() -> Vec<String> {
 }
 
 /// The exact ordered canonical frame paths of a V3 animation.
-fn v3_canonical_frames(key: &str) -> Vec<String> {
-    (0..V3_FRAMES_PER_ANIM)
+fn v3_canonical_frames(key: &str, count: usize) -> Vec<String> {
+    (0..count)
         .map(|i| format!("frames/{key}/{i:02}.png"))
         .collect()
 }
@@ -134,6 +136,7 @@ pub fn frame_ms(name: &str) -> Option<u64> {
 pub struct ManifestEntry {
     pub frames: Vec<String>,
     pub frame_ms: u64,
+    pub durations_ms: Option<[u64; V3_TIMED_FRAMES]>,
     /// V2 contact point in source pixels, normalized 0..1 at load.
     pub contact: Option<(u32, u32)>,
 }
@@ -173,7 +176,10 @@ pub const V3_BRIDGE_ROUTES: [&str; 4] = [
 /// Parse and validate the optional `transitions` object of a V3
 /// manifest. Any malformed declared transition rejects the whole
 /// manifest; an absent object is valid and means zero routes.
-fn parse_v3_transitions(v: &Value) -> Result<HashMap<String, BridgeSpec>, String> {
+fn parse_v3_transitions(
+    v: &Value,
+    animations: &HashMap<String, ManifestEntry>,
+) -> Result<HashMap<String, BridgeSpec>, String> {
     let mut out = HashMap::new();
     let Some(t) = v.get("transitions") else {
         return Ok(out);
@@ -211,30 +217,28 @@ fn parse_v3_transitions(v: &Value) -> Result<HashMap<String, BridgeSpec>, String
                 "transition '{route}' frames are not the canonical ordered paths"
             ));
         }
-        let durations_ms: Vec<u64> = spec
-            .get("durations_ms")
-            .and_then(Value::as_array)
-            .ok_or_else(|| format!("transition '{route}' has no durations_ms array"))?
-            .iter()
-            .map(|d| {
-                d.as_u64()
-                    .filter(|d| (30..=2000).contains(d))
-                    .ok_or_else(|| {
-                        format!("transition '{route}' duration is not an integer 30..2000")
-                    })
-            })
-            .collect::<Result<_, _>>()?;
-        if durations_ms.len() != frames.len() {
-            return Err(format!(
-                "transition '{route}' durations count != frames count"
-            ));
-        }
+        let durations_ms = parse_durations(route, spec, frames.len())?;
+        // Only allow exits in the actual source loop. The native sit/stand
+        // GIFs both leave at source cel 07 and contain nine one-shot cels.
+        let (source, _) = route.split_once("-to-").ok_or("missing route source")?;
+        let source_len = animations[source].frames.len();
         let exit_frame = spec
             .get("exit_frame")
             .and_then(Value::as_u64)
-            .filter(|e| *e <= 7)
-            .ok_or_else(|| format!("transition '{route}' exit_frame is not an integer 0..7"))?
+            .filter(|&e| e < source_len as u64)
+            .ok_or_else(|| format!("transition '{route}' exit_frame outside source loop"))?
             as usize;
+        if source_len == V3_TIMED_FRAMES
+            && matches!(
+                route.as_str(),
+                "standing_idle-to-floor_idle" | "floor_idle-to-standing_idle"
+            )
+            && (frames.len() != V3_TIMED_FRAMES || exit_frame != 7)
+        {
+            return Err(format!(
+                "transition '{route}' needs nine cels and exit_frame 7"
+            ));
+        }
         out.insert(
             route.clone(),
             BridgeSpec {
@@ -245,6 +249,22 @@ fn parse_v3_transitions(v: &Value) -> Result<HashMap<String, BridgeSpec>, String
         );
     }
     Ok(out)
+}
+
+fn parse_durations(name: &str, entry: &Value, count: usize) -> Result<Vec<u64>, String> {
+    let beats = entry
+        .get("durations_ms")
+        .and_then(Value::as_array)
+        .filter(|beats| beats.len() == count)
+        .ok_or_else(|| format!("'{name}': expected {count} durations_ms entries"))?;
+    beats
+        .iter()
+        .map(|d| {
+            d.as_u64()
+                .filter(|d| (V2_MIN_FRAME_MS..=V2_MAX_FRAME_MS).contains(d))
+                .ok_or_else(|| format!("'{name}': duration must be an integer in 30..2000 ms"))
+        })
+        .collect()
 }
 
 fn parse_v1_manifest(v: &Value) -> Result<Manifest, String> {
@@ -274,6 +294,7 @@ fn parse_v1_manifest(v: &Value) -> Result<Manifest, String> {
             ManifestEntry {
                 frames,
                 frame_ms,
+                durations_ms: None,
                 contact: None,
             },
         );
@@ -329,7 +350,7 @@ fn parse_entry_dims(
             return Err(format!("'{name}': unsafe frame path '{rel}'"));
         }
     }
-    if canonical && frames != v3_canonical_frames(name) {
+    if canonical && frames != v3_canonical_frames(name, raw.len()) {
         return Err(format!(
             "'{name}': frame paths are not the canonical ordered frames/{name}/NN.png sequence"
         ));
@@ -360,7 +381,23 @@ fn parse_entry_dims(
     if cx >= dim as u64 || cy >= dim as u64 {
         return Err(format!("'{name}': contact [{cx},{cy}] out of bounds"));
     }
+    let durations_ms = if canonical && frames.len() == V3_TIMED_FRAMES {
+        let beats = parse_durations(name, a, V3_TIMED_FRAMES)?;
+        let n = V3_TIMED_FRAMES as u64;
+        if (beats.iter().sum::<u64>() + n / 2) / n != frame_ms {
+            return Err(format!(
+                "'{name}': frame_ms must equal the rounded mean duration"
+            ));
+        }
+        Some(beats.try_into().map_err(|_| "invalid native frame count")?)
+    } else {
+        if canonical && a.get("durations_ms").is_some() {
+            return Err(format!("'{name}': durations_ms requires a nine-frame loop"));
+        }
+        None
+    };
     Ok(ManifestEntry {
+        durations_ms,
         frames,
         frame_ms,
         contact: Some((cx as u32, cy as u32)),
@@ -419,7 +456,7 @@ fn parse_v2_manifest(v: &Value) -> Result<Manifest, String> {
     })
 }
 
-/// V3 (iskra-wardrobe-320): exactly the 43 keys, each 8 canonical
+/// V3 (iskra-wardrobe-320): exactly the 43 keys, each 8 or 9 canonical
 /// ordered frames at the native 320px camera; anything else fails the
 /// whole manifest.
 fn parse_v3_manifest(v: &Value) -> Result<Manifest, String> {
@@ -448,7 +485,7 @@ fn parse_v3_manifest(v: &Value) -> Result<Manifest, String> {
         }
         animations.insert(
             name.clone(),
-            parse_entry_dims(name, a, V3_FRAME, &[V3_FRAMES_PER_ANIM], true)?,
+            parse_entry_dims(name, a, V3_FRAME, V3_COUNTS, true)?,
         );
     }
     // All 43 names mandatory: partial V3 is rejected as a whole.
@@ -457,7 +494,7 @@ fn parse_v3_manifest(v: &Value) -> Result<Manifest, String> {
             return Err(format!("V3 animation '{name}' missing"));
         }
     }
-    let transitions = parse_v3_transitions(v)?;
+    let transitions = parse_v3_transitions(v, &animations)?;
     Ok(Manifest {
         animations,
         version: 3,
@@ -668,6 +705,7 @@ fn union_bounds(a: Option<(i32, i32, i32, i32)>, b: (i32, i32, i32, i32)) -> (i3
 pub struct Animation {
     pub name: String,
     pub frame_ms: u64,
+    pub(crate) timing: Option<crate::loop_timing::LoopTiming>,
     /// Frames already upscaled (nearest for V1, smooth for V2).
     pub frames: Vec<Frame>,
     /// Union opaque bounds across frames, in displayed (scaled) pixels.
@@ -734,6 +772,7 @@ fn load_animation(
     }
     Ok(Animation {
         name: name.to_string(),
+        timing: None,
         frame_ms: if entry.frame_ms > 0 {
             entry.frame_ms
         } else {
@@ -810,6 +849,9 @@ fn load_animation_dims(
     Ok(Animation {
         name: name.to_string(),
         frame_ms: entry.frame_ms,
+        timing: entry
+            .durations_ms
+            .map(|beats| crate::loop_timing::LoopTiming::new(name, beats)),
         frames,
         opaque_bounds: ub.unwrap_or((0, 0, 0, 0)),
         contact,
@@ -889,7 +931,7 @@ pub fn load(root: &Path, scale: u32) -> AssetSet {
                     logical_w: V3_LOGICAL,
                     logical_h: V3_LOGICAL,
                 },
-                &[V3_FRAMES_PER_ANIM],
+                V3_COUNTS,
             ) {
                 Ok(a) => {
                     set.animations.insert(name.clone(), a);
@@ -910,6 +952,7 @@ pub fn load(root: &Path, scale: u32) -> AssetSet {
         for (route, spec) in &manifest.transitions {
             let entry = ManifestEntry {
                 frames: spec.frames.clone(),
+                durations_ms: None,
                 frame_ms: spec.durations_ms.first().copied().unwrap_or(150),
                 contact: Some((160, 307)),
             };

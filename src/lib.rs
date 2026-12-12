@@ -12,6 +12,7 @@ pub mod hyprland;
 pub mod launcher;
 #[cfg(unix)]
 pub mod layer_shell;
+mod loop_timing;
 pub mod model;
 pub mod motion;
 pub mod paths;

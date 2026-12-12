@@ -119,7 +119,11 @@ def render_wardrobe_module(packs: dict) -> str:
         for key in WIDGET_KEYS:
             entry = manifest["animations"][key]
             frames = ", ".join(f'"assets/wardrobe/{look}/{rel}"' for rel in entry["frames"])
-            out.append(f"        {key} = {{frame_ms = {entry['frame_ms']}, frames = {{{frames}}}}},")
+            timing = ''
+            if 'durations_ms' in entry:
+                beats = ', '.join(map(str, entry['durations_ms']))
+                timing = f'durations_ms = {{{beats}}}, '
+            out.append(f"        {key} = {{frame_ms = {entry['frame_ms']}, {timing}frames = {{{frames}}}}},")
         out.append("    },")
     out.append("}")
     out.append("")
@@ -141,7 +145,8 @@ def validate_wardrobe(repo_root: Path) -> dict:
 
 def generate_wardrobe_assets(repo_root: Path, packs: dict) -> None:
     """Rebuild plugin/iskra/assets for the wardrobe edition: wardrobe.luau
-    plus exactly the 144 widget-frame PNGs (3 looks x 6 keys x 8 frames),
+    plus exactly the widget-frame PNGs (3 looks x 6 keys x their real
+    per-scene frame counts — 8 legacy or 9 native),
     copied byte-identically — no resampling at package time. Legacy V6
     frames are not redundant ballast in the 1.0.0 default plugin."""
     plugin_dir = repo_root / PLUGIN_REL
@@ -450,7 +455,7 @@ def main(argv=None):
             return 2
         print(
             f"generated {plugin_dir / 'assets'}: wardrobe trio, "
-            f"{len(lib_wardrobe.LOOKS) * len(WIDGET_KEYS) * 8} frames"
+            f"{sum(len(m['animations'][k]['frames']) for m in packs.values() for k in WIDGET_KEYS)} frames"
         )
     else:
         try:

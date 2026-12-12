@@ -44,6 +44,10 @@ pub(crate) struct Shared {
     /// Active V3 one-shot bridge: waiting on the source exit frame or
     /// playing the route cels. None for V1/V2 and outside transitions.
     pub(crate) bridge: Option<BridgeState>,
+    /// Next same-pose loop and its deadline on the visible playing clock.
+    pub(crate) handoff: Option<(String, Duration)>,
+    /// Interrupted idle phase, retained across a real drag and its settle.
+    pub(crate) drag_idle: Option<(String, Duration)>,
     pub(crate) focus_elapsed: Duration,
     pub(crate) ambient_elapsed: Duration,
     pub(crate) joy_elapsed: Duration,
@@ -111,6 +115,8 @@ impl Shared {
         self.cli.outfit = Some(look.to_string());
         self.anim_elapsed = Duration::ZERO;
         self.bridge = None;
+        self.handoff = None;
+        self.drag_idle = None;
         if let Some(target) = bridge_target {
             self.current_anim = if self.assets.animations.contains_key(&target) {
                 target
@@ -1026,6 +1032,22 @@ impl Shared {
         if display.attention_episode {
             self.behavior.interrupt_blush();
         }
+        // The held drag keeps input priority. After release, the native
+        // pack's cosmetic settle yields to a question or error.
+        if self.demo.is_none()
+            && matches!(
+                display.kind,
+                model::StatusKind::AwaitingInput | model::StatusKind::Error
+            )
+            && self.behavior.settling()
+            && self
+                .assets
+                .animations
+                .get("dragged")
+                .is_some_and(|a| a.timing.is_some())
+        {
+            self.behavior.clear_transients();
+        }
         // Reaction demos (blush/dragged) keep the live emotion; they only
         // drive the behavior layer and the demo label.
         let reaction_demo = matches!(self.demo.as_deref(), Some("blush") | Some("dragged"));
@@ -1055,6 +1077,17 @@ impl Shared {
         // reaction clocks: paused or hidden freezes them. Click-through
         // only disables input — visuals keep running.
         let playing = self.visual_playing();
+        let dragging = self.behavior.reaction == Some(behavior::Reaction::Dragged);
+        // Remember the rendered source before tick can end a short settle.
+        // Held ticks keep the same phase even after the dragged art appears.
+        if playing
+            && dragging
+            && self.demo.is_none()
+            && display.emotion == model::Emotion::Idle
+            && self.drag_idle.is_none()
+        {
+            self.drag_idle = self.timed_drag_source();
+        }
         if playing {
             self.behavior.tick(dt);
         } else {
@@ -1075,7 +1108,27 @@ impl Shared {
             self.focus_elapsed = Duration::ZERO;
         }
         if display.emotion == model::Emotion::Idle && playing {
-            self.ambient_elapsed += dt;
+            let posture_bridge = self.bridge.as_ref().is_some_and(|b| {
+                matches!(
+                    b.route.as_str(),
+                    "standing_idle-to-floor_idle" | "floor_idle-to-standing_idle"
+                ) && self
+                    .assets
+                    .animations
+                    .get(&b.source)
+                    .is_some_and(|a| a.timing.is_some())
+            });
+            let timed_drag = dragging
+                && self
+                    .assets
+                    .animations
+                    .get("dragged")
+                    .is_some_and(|a| a.timing.is_some());
+            if self.demo.is_none() && (self.drag_idle.is_some() || timed_drag || posture_bridge) {
+                self.ambient_elapsed = Duration::ZERO;
+            } else {
+                self.ambient_elapsed += dt;
+            }
         } else if display.emotion != model::Emotion::Idle {
             self.ambient_elapsed = Duration::ZERO;
         }
@@ -1094,6 +1147,9 @@ impl Shared {
         self.last_counts = Some(display.counts.clone());
         self.last_emotion = display.emotion;
         self.last_kind = display.kind;
+        if hidden || self.demo.is_some() || display.emotion != model::Emotion::Idle {
+            self.drag_idle = None;
+        }
         self.reconcile_visual(anim);
         (display, dt, vis)
     }
@@ -1102,7 +1158,7 @@ impl Shared {
     /// is no longer wanted is cancelled immediately — an urgent drag or
     /// a fresh semantic state is honored now, never after a stale cel
     /// sequence. A declared route holds the source loop (clock untouched)
-    /// until its exit frame; anything else cuts as before.
+    /// until its exit frame. Timed same-pose loops can hand off at a nearby cel boundary.
     pub(crate) fn reconcile_visual(&mut self, wanted: String) {
         // Drop stale state when the target changed OR the route data is
         // no longer present/valid — a hot reload that removes the route
@@ -1114,6 +1170,21 @@ impl Shared {
                 || !self.assets.animations.contains_key(&b.route)
         }) {
             self.bridge = None;
+        }
+        if self
+            .handoff
+            .as_ref()
+            .is_some_and(|(target, _)| target != &wanted)
+        {
+            self.handoff = None;
+        }
+        if let Some((source, elapsed)) = self.drag_idle.take_if(|_| wanted != "dragged") {
+            if matches!(wanted.as_str(), "standing_idle" | "floor_idle")
+                && next_visual(&source, &wanted, &self.assets.transitions).is_some()
+            {
+                self.current_anim = source;
+                self.anim_elapsed = elapsed;
+            }
         }
         if self.bridge.is_some() || wanted == self.current_anim {
             return;
@@ -1134,10 +1205,55 @@ impl Shared {
                 });
             }
             None => {
+                if let Some(delay) = self.handoff_delay(&wanted) {
+                    self.handoff
+                        .get_or_insert((wanted, self.anim_elapsed + delay));
+                    return;
+                }
+                self.handoff = None;
                 self.current_anim = wanted;
                 self.anim_elapsed = Duration::ZERO;
             }
         }
+    }
+
+    fn timed_drag_source(&self) -> Option<(String, Duration)> {
+        let (source, phase) = match self.current_anim.as_str() {
+            "standing_idle" | "floor_idle" => (self.current_anim.as_str(), self.anim_elapsed),
+            // Dance and recline have their own timelines. Re-enter the
+            // authored idle source on cel zero before waiting for its exit.
+            "standing_dance_back" => ("standing_idle", Duration::ZERO),
+            "floor_dance_back" | "floor_recline" => ("floor_idle", Duration::ZERO),
+            _ => return None,
+        };
+        self.assets.animations.get(source)?.timing.as_ref()?;
+        Some((source.to_string(), phase))
+    }
+
+    fn handoff_delay(&self, wanted: &str) -> Option<Duration> {
+        let priority = matches!(
+            self.last_kind,
+            model::StatusKind::AwaitingInput
+                | model::StatusKind::Error
+                | model::StatusKind::Disconnected
+        );
+        if priority || self.demo.is_some() || self.behavior.reaction.is_some() {
+            return None;
+        }
+        let pose = effective_placement(self).prefix();
+        let same_pose = |key: &str| key.strip_prefix(pose).is_some_and(|s| s.starts_with('_'));
+        if !same_pose(&self.current_anim) || !same_pose(wanted) {
+            return None;
+        }
+        let timing = self
+            .assets
+            .animations
+            .get(&self.current_anim)?
+            .timing
+            .as_ref()?;
+        Some(Duration::from_millis(
+            timing.handoff_delay(self.anim_elapsed.as_millis() as u64, 180),
+        ))
     }
 
     /// The frame clock follows the same visual-playing predicate as the
@@ -1150,6 +1266,14 @@ impl Shared {
         }
         let t0 = self.anim_elapsed;
         self.anim_elapsed += dt;
+        if let Some((target, _)) = self
+            .handoff
+            .take_if(|(_, deadline)| self.anim_elapsed >= *deadline)
+        {
+            self.current_anim = target;
+            self.anim_elapsed = Duration::ZERO;
+            return;
+        }
         let Some(mut b) = self.bridge.clone() else {
             return;
         };
@@ -1163,11 +1287,20 @@ impl Shared {
                 .get(&b.source)
                 .zip(self.assets.transitions.get(&b.route))
                 .is_some_and(|(src, spec)| {
+                    if let Some(timing) = &src.timing {
+                        let from = t0.as_millis() as u64;
+                        return timing.frame(from) == spec.exit_frame
+                            || timing.crossed(
+                                spec.exit_frame,
+                                from,
+                                self.anim_elapsed.as_millis() as u64,
+                            );
+                    }
                     crossed_exit_frame(
                         spec.exit_frame,
                         if src.frames.is_empty() {
                             // Empty frame vecs exist only in headless
-                            // fixtures; validated V3 loops are always 8.
+                            // fixtures for legacy eight-frame V3 loops.
                             crate::assets::V3_FRAMES_PER_ANIM
                         } else {
                             src.frames.len()
@@ -1207,6 +1340,9 @@ impl Shared {
             return bridge_frame_index(&spec.durations_ms, self.anim_elapsed.as_millis() as u64);
         }
         let anim = self.assets.animations.get(&self.current_anim);
+        if let Some(timing) = anim.and_then(|a| a.timing.as_ref()) {
+            return timing.frame(self.anim_elapsed.as_millis() as u64);
+        }
         let frame_ms = anim.map(|a| a.frame_ms).unwrap_or(160).max(1);
         let n = anim.map(|a| a.frames.len()).unwrap_or(1).max(1);
         ((self.anim_elapsed.as_millis() as u64 / frame_ms) as usize) % n
@@ -1281,6 +1417,24 @@ impl Shared {
                     self.bounds = hyprland::usable_bounds(mon, self.win_w, self.win_h);
                 }
             }
+        }
+        if let Some(bridge) = self
+            .bridge
+            .take_if(|b| self.assets.transitions.get(&b.route) != new.transitions.get(&b.route))
+        {
+            self.current_anim = bridge.target;
+            self.anim_elapsed = Duration::ZERO;
+        }
+        self.handoff = None;
+        self.drag_idle = None;
+        if !new.animations.contains_key(&self.current_anim) {
+            self.current_anim = if new.version >= 2 {
+                "standing_idle"
+            } else {
+                "idle"
+            }
+            .into();
+            self.anim_elapsed = Duration::ZERO;
         }
         self.assets = new;
         if resized && !self.behavior.is_pressing() {

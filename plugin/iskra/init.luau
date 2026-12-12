@@ -166,11 +166,26 @@ local function Pet(props: any): Node
 			return ui.div { w = props.size, h = props.size, shrink = 0 }
 		end
 		local frame = ui.use_state(0)
-		local stop = ui.every(math.max(60, tonumber(a.frame_ms) or 140), function()
+		-- Native loops carry per-frame beats: a fixed 30 ms tick with a
+		-- carry accumulator honors them without re-arming the timer every
+		-- frame. Legacy loops keep one fixed timer at their frame_ms.
+		local beats = a.durations_ms
+		local interval = if beats then 30 else math.max(60, tonumber(a.frame_ms) or 140)
+		local elapsed = 0
+		local stop = ui.every(interval, function()
 			if anim_paused() then
 				return
 			end
-			frame:set((frame:peek() + 1) % #a.frames)
+			local current = frame:peek()
+			if beats then
+				elapsed += interval
+				local duration = beats[current + 1]
+				if elapsed < duration then
+					return
+				end
+				elapsed -= duration
+			end
+			frame:set((current + 1) % #a.frames)
 		end)
 		pcall(ui.on_cleanup, stop)
 		return ui.image {

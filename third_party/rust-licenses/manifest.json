@@ -2,7 +2,7 @@
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
   "scope": "Linux normal/build registry dependency closure; not a list of all files linked into the executable",
-  "cargo_lock_sha256": "b509c7fc06be2d2d69060b3025f075f17147b6cbb947d8e6d59664f8c2abb3b3",
+  "cargo_lock_sha256": "bbf1543f424d3d8ebc1e8230ddcbd9080e39fc5b6e6fe19427afd057e56cf76a",
   "packages": [
     {
       "name": "adler2",
@@ -1168,60 +1168,60 @@
     },
     {
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
       "files": [
         {
-          "path": "serde-1.0.229/LICENSE-APACHE",
+          "path": "serde-1.0.230/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "serde-1.0.229/LICENSE-MIT",
+          "path": "serde-1.0.230/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
     {
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
       "files": [
         {
-          "path": "serde_core-1.0.229/LICENSE-APACHE",
+          "path": "serde_core-1.0.230/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "serde_core-1.0.229/LICENSE-MIT",
+          "path": "serde_core-1.0.230/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
     {
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
       "files": [
         {
-          "path": "serde_derive-1.0.229/LICENSE-APACHE",
+          "path": "serde_derive-1.0.230/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "serde_derive-1.0.229/LICENSE-MIT",
+          "path": "serde_derive-1.0.230/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
       "files": [
         {
-          "path": "serde_json-1.0.154/LICENSE-APACHE",
+          "path": "serde_json-1.0.157/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "serde_json-1.0.154/LICENSE-MIT",
+          "path": "serde_json-1.0.157/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]

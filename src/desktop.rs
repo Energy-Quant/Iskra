@@ -1114,6 +1114,8 @@ pub fn run(cli: Cli) -> i32 {
                 current_anim: "idle".to_string(),
                 anim_elapsed: Duration::ZERO,
                 bridge: None,
+                handoff: None,
+                drag_idle: None,
                 focus_elapsed: Duration::ZERO,
                 ambient_elapsed: Duration::ZERO,
                 joy_elapsed: Duration::ZERO,
@@ -1579,6 +1581,16 @@ mod tests {
         let (_, set, scale) = crate::desktop_shared::startup_assets(&cli).unwrap();
         assert!(set.errors.is_empty(), "complete pack has errors");
         assert_eq!(scale, 1, "wardrobe default scale");
+        let sh = test_shared(None);
+        {
+            let mut s = sh.borrow_mut();
+            s.assets = set;
+            s.current_anim = "standing_idle".into();
+            s.anim_elapsed = Duration::from_millis(8 * 170 - 1);
+            assert_eq!(s.frame_index(), 7);
+            s.anim_elapsed += Duration::from_millis(1);
+            assert_eq!(s.frame_index(), 0);
+        }
         // One missing frame: the bundled look fails hard at startup.
         std::fs::remove_file(pack.join("frames/wall_left_idle/03.png")).unwrap();
         let r = crate::desktop_shared::startup_assets(&cli);
@@ -1594,6 +1606,7 @@ mod tests {
         assets::Animation {
             name: name.to_string(),
             frame_ms,
+            timing: None,
             frames: Vec::new(), // headless fixture: counts come from the V3 contract
             opaque_bounds: (0, 0, 320, 320),
             contact: Some((0.5, 307.0 / 320.0)),
@@ -1854,6 +1867,276 @@ mod tests {
         assert_eq!(g.current_anim, "floor_idle");
     }
 
+    fn native_motion_shared() -> Rc<RefCell<Shared>> {
+        let sh = bridge_shared();
+        let mut s = sh.borrow_mut();
+        let beats = [120, 70, 160, 100, 210, 80, 90, 130, 170];
+        for name in [
+            "standing_idle",
+            "floor_idle",
+            "standing_dance_back",
+            "floor_dance_back",
+            "floor_recline",
+            "standing_joy",
+            "standing_focus_laptop",
+            "standing_question",
+            "standing_anger",
+            "floor_question",
+            "dragged",
+        ] {
+            let mut a = bridge_animation(name, 126);
+            a.timing = Some(crate::loop_timing::LoopTiming::new(name, beats));
+            s.assets.animations.insert(name.to_string(), a);
+        }
+        for (route, spec) in &mut s.assets.transitions {
+            spec.durations_ms = vec![30, 40, 30, 50, 40, 50, 30, 60, 70];
+            spec.frames = (0..9)
+                .map(|i| format!("transitions/{route}/{i:02}.png"))
+                .collect();
+            spec.exit_frame = 7;
+        }
+        let idle = chat("motion-fixture", None);
+        s.snapshot = Some(snap(vec![idle]));
+        s.connected = true;
+        drop(s);
+        sh
+    }
+
+    fn motion_tick(s: &mut Shared, ms: u64) -> model::DisplayState {
+        let (display, dt, _) = s.advance(s.last_tick + Duration::from_millis(ms));
+        s.advance_frame_clock(dt);
+        display
+    }
+
+    #[test]
+    fn native_motion_drag_drop_reaches_authored_route_in_both_directions() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        for (start, end, source, target) in [
+            ((500, 300), (800, 734), "standing_idle", "floor_idle"),
+            ((800, 734), (500, 300), "floor_idle", "standing_idle"),
+        ] {
+            let route = format!("{source}-to-{target}");
+            s.anim_elapsed = Duration::from_millis(780);
+            motion_tick(&mut s, 0);
+            assert_eq!(s.current_anim, source);
+            s.behavior.press(start);
+            s.behavior.update(end);
+            let geo = current_geometry(&s);
+            s.behavior.held_drag_update(end, geo);
+            for _ in 0..4 {
+                motion_tick(&mut s, 16);
+                assert_eq!(s.current_anim, "dragged");
+                let (saved, phase) = s.drag_idle.as_ref().unwrap();
+                assert_eq!(saved, source);
+                assert_eq!(*phase, Duration::from_millis(780));
+            }
+            s.behavior.release(end, geo);
+            motion_tick(&mut s, 200);
+            assert_eq!(s.current_anim, "dragged", "settle is visible");
+            // Exit 7 begins at 830ms, within the first tick after settle.
+            motion_tick(&mut s, 160);
+            assert_eq!(s.current_anim, route);
+            assert_eq!(s.frame_index(), 0);
+            motion_tick(&mut s, 330);
+            assert_eq!(s.frame_index(), 8);
+            motion_tick(&mut s, 70);
+            assert_eq!(s.current_anim, target);
+        }
+    }
+
+    #[test]
+    fn native_motion_live_ambient_dance_and_recline_yield_to_question() {
+        for (pose, seconds, ambient, question) in [
+            (
+                behavior::Placement::Standing,
+                20,
+                "standing_dance_back",
+                "standing_question",
+            ),
+            (
+                behavior::Placement::Floor,
+                56,
+                "floor_recline",
+                "floor_question",
+            ),
+        ] {
+            let sh = native_motion_shared();
+            let mut s = sh.borrow_mut();
+            s.behavior.placement = pose;
+            s.current_anim = format!("{}_idle", pose.prefix());
+            s.ambient_elapsed = Duration::from_secs(seconds);
+            assert_eq!(motion_tick(&mut s, 180).emotion, model::Emotion::Idle);
+            assert_eq!(s.current_anim, ambient);
+            s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::AwaitingInput;
+            assert_eq!(
+                motion_tick(&mut s, 16).kind,
+                model::StatusKind::AwaitingInput
+            );
+            assert_eq!(s.current_anim, question);
+        }
+    }
+
+    #[test]
+    fn native_motion_drag_from_ambient_starts_the_matching_idle_clock() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        for (seconds, ambient, start, end, source, target) in [
+            (
+                20,
+                "standing_dance_back",
+                (500, 300),
+                (800, 734),
+                "standing_idle",
+                "floor_idle",
+            ),
+            (
+                56,
+                "floor_recline",
+                (800, 734),
+                (500, 300),
+                "floor_idle",
+                "standing_idle",
+            ),
+        ] {
+            s.ambient_elapsed = Duration::from_secs(seconds);
+            motion_tick(&mut s, 180);
+            assert_eq!(s.current_anim, ambient);
+            motion_tick(&mut s, 400);
+            s.behavior.press(start);
+            s.behavior.update(end);
+            let geo = current_geometry(&s);
+            s.behavior.held_drag_update(end, geo);
+            for _ in 0..3 {
+                motion_tick(&mut s, 16);
+                assert_eq!(s.current_anim, "dragged");
+                assert_eq!(s.ambient_elapsed, Duration::ZERO);
+                let (saved, phase) = s.drag_idle.as_ref().unwrap();
+                assert_eq!(saved, source);
+                assert_eq!(*phase, Duration::ZERO);
+            }
+            s.behavior.release(end, geo);
+            motion_tick(&mut s, 400); // settle expires; first 400ms of the idle clock
+            assert_eq!(s.current_anim, source);
+            assert!(s.bridge.as_ref().unwrap().waiting);
+            motion_tick(&mut s, 429);
+            assert_eq!(s.current_anim, source);
+            motion_tick(&mut s, 1);
+            assert_eq!(s.current_anim, format!("{source}-to-{target}"));
+            motion_tick(&mut s, 400);
+            assert_eq!(s.current_anim, target);
+            assert_eq!(s.ambient_elapsed, Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn native_motion_ninth_frame_active_bridge_preemption_and_pause() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        s.anim_elapsed = Duration::from_millis(960);
+        assert_eq!(s.frame_index(), 8);
+        s.anim_elapsed = Duration::from_millis(750);
+        s.reconcile_visual("floor_idle".into());
+        s.motion.enabled = false;
+        s.advance_frame_clock(Duration::from_secs(1));
+        s.motion.enabled = true;
+        s.hypr_ok = false;
+        s.advance_frame_clock(Duration::from_secs(1));
+        assert_eq!(s.anim_elapsed, Duration::from_millis(750));
+        s.hypr_ok = true;
+        s.advance_frame_clock(Duration::from_millis(400)); // skips exit and wraps
+        assert_eq!(s.current_anim, "standing_idle-to-floor_idle");
+        s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::AwaitingInput;
+        let display = motion_tick(&mut s, 16);
+        assert_eq!(display.kind, model::StatusKind::AwaitingInput);
+        assert_eq!(s.current_anim, "standing_question");
+        assert!(s.bridge.is_none());
+    }
+
+    #[test]
+    fn native_motion_bounded_handoff_freezes_and_error_preempts() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        motion_tick(&mut s, 0);
+        s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::Working;
+        let display = motion_tick(&mut s, 16);
+        assert_eq!(display.kind, model::StatusKind::Working);
+        assert_eq!(s.current_anim, "standing_idle");
+        s.motion.enabled = false;
+        motion_tick(&mut s, 500);
+        s.motion.enabled = true;
+        motion_tick(&mut s, 103);
+        assert_eq!(s.current_anim, "standing_idle");
+        motion_tick(&mut s, 1);
+        assert_eq!(s.current_anim, "standing_focus_laptop");
+        assert_eq!(s.frame_index(), 0);
+        s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::Idle;
+        motion_tick(&mut s, 16);
+        assert!(s.handoff.is_some());
+        s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::Errored;
+        assert_eq!(motion_tick(&mut s, 16).kind, model::StatusKind::Error);
+        assert_eq!(s.current_anim, "standing_anger");
+        assert!(s.handoff.is_none());
+    }
+
+    #[test]
+    fn native_motion_already_at_exit_takes_bridge_without_another_cycle() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        s.anim_elapsed = Duration::from_millis(850);
+        assert_eq!(s.frame_index(), 7);
+        s.reconcile_visual("floor_idle".into());
+        s.advance_frame_clock(Duration::from_millis(16));
+        assert_eq!(s.current_anim, "standing_idle-to-floor_idle");
+        assert_eq!(s.frame_index(), 0);
+    }
+
+    #[test]
+    fn native_motion_held_drag_then_attention_on_release() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        motion_tick(&mut s, 0);
+        s.behavior.press((500, 300));
+        s.behavior.update((800, 734));
+        s.snapshot.as_mut().unwrap().chats[0].status = model::NativeStatus::AwaitingInput;
+        motion_tick(&mut s, 16);
+        assert_eq!(s.current_anim, "dragged");
+        let geo = current_geometry(&s);
+        s.behavior.release((800, 734), geo);
+        motion_tick(&mut s, 16);
+        assert_eq!(s.current_anim, "floor_question");
+        assert!(s.bridge.is_none());
+    }
+
+    #[test]
+    fn native_motion_reload_retains_failed_phase_and_adopts_legacy_clock() {
+        let sh = native_motion_shared();
+        let mut s = sh.borrow_mut();
+        let root = unique_tmp("native-reload");
+        s.cli.scale = 1;
+        s.asset_root = root.clone();
+        s.anim_elapsed = Duration::from_millis(970);
+        s.reconcile_visual("floor_idle".into());
+        std::fs::write(root.join("manifest.json"), "{}").unwrap();
+        s.tick_count = ASSET_POLL_EVERY - 1;
+        assert!(s.poll_assets().is_none());
+        assert_eq!(s.frame_index(), 8);
+        assert!(s.bridge.as_ref().unwrap().waiting);
+        image::RgbaImage::from_pixel(96, 128, image::Rgba([90, 50, 20, 255]))
+            .save(root.join("idle.png"))
+            .unwrap();
+        let m = serde_json::json!({"version":1,"frame_width":96,"frame_height":128,
+            "animations":{"idle":{"frames":["idle.png","idle.png","idle.png","idle.png"],"frame_ms":240}}});
+        std::fs::write(root.join("manifest.json"), m.to_string()).unwrap();
+        s.tick_count = ASSET_POLL_EVERY - 1;
+        assert!(s.poll_assets().unwrap().resized);
+        assert!(s.bridge.is_none());
+        assert_eq!(s.current_anim, "idle");
+        s.advance_frame_clock(Duration::from_millis(720));
+        assert_eq!(s.frame_index(), 3);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     // ---- cold-start control race (1.0.x fix) --------------------------
 
     #[test]
@@ -1910,16 +2193,15 @@ mod tests {
             assert!(s.asset_root.ends_with(format!("wardrobe/{look}")));
             assert_eq!(s.assets.logical_w, 320);
             assert_eq!(s.assets.logical_h, 320);
-            // Actual decoded pack: exactly 43 scenes at 8 frames each,
+            // Actual decoded pack: exactly 43 legacy or native scenes,
             // plus the look's declared bridge routes under their keys.
             assert_eq!(
                 s.assets.animations.len() - s.assets.transitions.len(),
                 43,
                 "{look} scene count"
             );
-            assert_eq!(
-                s.assets.animations["standing_idle"].frames.len(),
-                8,
+            assert!(
+                matches!(s.assets.animations["standing_idle"].frames.len(), 8 | 9),
                 "{look} idle frame count"
             );
             // Mid-bridge landing and preservation of pause/position.
@@ -2148,6 +2430,8 @@ mod tests {
             current_anim: "idle".to_string(),
             anim_elapsed: Duration::ZERO,
             bridge: None,
+            handoff: None,
+            drag_idle: None,
             focus_elapsed: Duration::ZERO,
             ambient_elapsed: Duration::ZERO,
             joy_elapsed: Duration::ZERO,
@@ -2830,6 +3114,7 @@ mod tests {
                     assets::Animation {
                         name: "idle".to_string(),
                         frame_ms: 160,
+                        timing: None,
                         frames: Vec::new(),
                         opaque_bounds: b,
                         contact: None,
@@ -3047,6 +3332,7 @@ mod tests {
                         assets::Animation {
                             name: "idle".to_string(),
                             frame_ms: 160,
+                            timing: None,
                             frames: Vec::new(),
                             opaque_bounds: (8, 8, 100, 140),
                             contact: None,
@@ -3562,6 +3848,7 @@ mod tests {
                                 assets::Animation {
                                     name: "idle".to_string(),
                                     frame_ms: 160,
+                                    timing: None,
                                     frames: Vec::new(),
                                     opaque_bounds: b,
                                     contact: None,

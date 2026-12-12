@@ -24,7 +24,7 @@ def load_idle(look):
     anim = m['animations']['standing_idle']
     frames = [Image.open(ROOT / 'assets' / 'wardrobe' / look / rel).convert('RGBA')
               for rel in anim['frames']]
-    return frames, int(anim['frame_ms'])
+    return frames, anim.get('durations_ms', [int(anim['frame_ms'])] * len(frames))
 
 
 def wardrobe_idle():
@@ -34,45 +34,61 @@ def wardrobe_idle():
     pad, label_h = 12, 22
     width = cell * 3 + pad * 4
     height = cell + label_h + pad * 2
-    ticks = [ms for _, ms in packs.values()]
+    ticks = [d for _, beats in packs.values() for d in beats]
     tick = ticks[0]
     for ms in ticks[1:]:
         tick = gcd(tick, ms)
-    cycles = [len(fs) * ms for fs, ms in packs.values()]
+    cycles = [sum(beats) for _, beats in packs.values()]
     total = lcm(*cycles)
     if total // tick > 240:
         raise ValueError(f'incompatible frame timings: {total // tick} frames — never coarsen authored timing')
+    # Union of the real frame-boundary times across all looks: one output
+    # frame per distinct visual change, exact authored durations — no
+    # duplicate canvases, no rounding by the GIF export.
+    boundaries = {0, total}
+    for _, beats in packs.values():
+        t = 0
+        while t < total:
+            for beat in beats:
+                t += beat
+                boundaries.add(t)
+    times = sorted(boundaries)
     font = ImageFont.load_default()
     frames_out = []
     durations = []
     canvases = {}
     for look in LOOKS:
-        fr, ms = packs[look]
-        canvases[look] = ([f.resize((cell, cell), Image.NEAREST) for f in fr], ms)
+        fr, beats = packs[look]
+        canvases[look] = ([f.resize((cell, cell), Image.NEAREST) for f in fr], beats)
     # One fixed palette for every frame: quantize a contact sheet of all
     # poses of all looks plus a caption/baseline probe, so labels and the
     # baseline never shimmer between frames.
-    sheet = Image.new('RGB', (cell * 8, cell * 3 + label_h), INK[:3])
+    sheet_width = cell * max(len(fr) for fr, _ in packs.values())
+    sheet = Image.new('RGB', (sheet_width, cell * 3 + label_h), INK[:3])
     probe = ImageDraw.Draw(sheet)
     for i, look in enumerate(LOOKS):
         for j, f in enumerate(canvases[look][0]):
             sheet.paste(f.convert('RGB'), (j * cell, i * cell))
         probe.text((4, cell * 3 + i * 6), look, fill=RASPBERRY[:3], font=font)
-    probe.rectangle([0, cell * 3 + label_h - 2, cell * 8, cell * 3 + label_h], fill=RASPBERRY[:3])
+    probe.rectangle([0, cell * 3 + label_h - 2, sheet_width, cell * 3 + label_h], fill=RASPBERRY[:3])
     palette = sheet.quantize(colors=256, method=Image.MEDIANCUT, dither=Image.Dither.NONE)
-    for t in range(0, total, tick):
+    for t, end in zip(times, times[1:]):
         stage = Image.new('RGBA', (width, height), INK)
         draw = ImageDraw.Draw(stage)
         for i, look in enumerate(LOOKS):
             x = pad + i * (cell + pad)
-            fr, ms = canvases[look]
-            idx = (t // ms) % len(fr)
+            fr, beats = canvases[look]
+            phase = t % sum(beats)
+            for idx, duration in enumerate(beats):
+                if phase < duration:
+                    break
+                phase -= duration
             stage.alpha_composite(fr[idx], (x, pad))
             draw.text((x + 4, pad + cell + 6), look, fill=RASPBERRY, font=font)
         # raspberry baseline
         draw.rectangle([0, height - 2, width, height], fill=RASPBERRY)
         frames_out.append(stage.convert('RGB').quantize(palette=palette, dither=Image.Dither.NONE))
-        durations.append(tick)
+        durations.append(end - t)
     MEDIA.mkdir(parents=True, exist_ok=True)
     frames_out[0].save(MEDIA / 'wardrobe-idle.gif', save_all=True,
                        append_images=frames_out[1:], duration=durations,
