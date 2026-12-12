@@ -15,13 +15,25 @@
         "frames/standing_idle/04.png",
         "frames/standing_idle/05.png",
         "frames/standing_idle/06.png",
-        "frames/standing_idle/07.png"
+        "frames/standing_idle/07.png",
+        "frames/standing_idle/08.png"
       ],
-      "frame_ms": 230,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "standing_focus_laptop": {
@@ -33,13 +45,25 @@
         "frames/standing_focus_laptop/04.png",
         "frames/standing_focus_laptop/05.png",
         "frames/standing_focus_laptop/06.png",
-        "frames/standing_focus_laptop/07.png"
+        "frames/standing_focus_laptop/07.png",
+        "frames/standing_focus_laptop/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "standing_focus_solder": {
@@ -51,13 +75,25 @@
         "frames/standing_focus_solder/04.png",
         "frames/standing_focus_solder/05.png",
         "frames/standing_focus_solder/06.png",
-        "frames/standing_focus_solder/07.png"
+        "frames/standing_focus_solder/07.png",
+        "frames/standing_focus_solder/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "standing_question": {
@@ -69,13 +105,25 @@
         "frames/standing_question/04.png",
         "frames/standing_question/05.png",
         "frames/standing_question/06.png",
-        "frames/standing_question/07.png"
+        "frames/standing_question/07.png",
+        "frames/standing_question/08.png"
       ],
-      "frame_ms": 200,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "standing_joy": {
@@ -87,13 +135,25 @@
         "frames/standing_joy/04.png",
         "frames/standing_joy/05.png",
         "frames/standing_joy/06.png",
-        "frames/standing_joy/07.png"
+        "frames/standing_joy/07.png",
+        "frames/standing_joy/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "standing_anger": {
@@ -105,13 +165,25 @@
         "frames/standing_anger/04.png",
         "frames/standing_anger/05.png",
         "frames/standing_anger/06.png",
-        "frames/standing_anger/07.png"
+        "frames/standing_anger/07.png",
+        "frames/standing_anger/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "standing_sadness": {
@@ -123,13 +195,25 @@
         "frames/standing_sadness/04.png",
         "frames/standing_sadness/05.png",
         "frames/standing_sadness/06.png",
-        "frames/standing_sadness/07.png"
+        "frames/standing_sadness/07.png",
+        "frames/standing_sadness/08.png"
       ],
-      "frame_ms": 250,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "standing_blush": {
@@ -141,13 +225,25 @@
         "frames/standing_blush/04.png",
         "frames/standing_blush/05.png",
         "frames/standing_blush/06.png",
-        "frames/standing_blush/07.png"
+        "frames/standing_blush/07.png",
+        "frames/standing_blush/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "standing_dance_back": {
@@ -159,13 +255,25 @@
         "frames/standing_dance_back/04.png",
         "frames/standing_dance_back/05.png",
         "frames/standing_dance_back/06.png",
-        "frames/standing_dance_back/07.png"
+        "frames/standing_dance_back/07.png",
+        "frames/standing_dance_back/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "floor_idle": {
@@ -177,13 +285,25 @@
         "frames/floor_idle/04.png",
         "frames/floor_idle/05.png",
         "frames/floor_idle/06.png",
-        "frames/floor_idle/07.png"
+        "frames/floor_idle/07.png",
+        "frames/floor_idle/08.png"
       ],
-      "frame_ms": 230,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "floor_focus_laptop": {
@@ -195,13 +315,25 @@
         "frames/floor_focus_laptop/04.png",
         "frames/floor_focus_laptop/05.png",
         "frames/floor_focus_laptop/06.png",
-        "frames/floor_focus_laptop/07.png"
+        "frames/floor_focus_laptop/07.png",
+        "frames/floor_focus_laptop/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "floor_focus_solder": {
@@ -213,13 +345,25 @@
         "frames/floor_focus_solder/04.png",
         "frames/floor_focus_solder/05.png",
         "frames/floor_focus_solder/06.png",
-        "frames/floor_focus_solder/07.png"
+        "frames/floor_focus_solder/07.png",
+        "frames/floor_focus_solder/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "floor_question": {
@@ -231,13 +375,25 @@
         "frames/floor_question/04.png",
         "frames/floor_question/05.png",
         "frames/floor_question/06.png",
-        "frames/floor_question/07.png"
+        "frames/floor_question/07.png",
+        "frames/floor_question/08.png"
       ],
-      "frame_ms": 200,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "floor_joy": {
@@ -249,13 +405,25 @@
         "frames/floor_joy/04.png",
         "frames/floor_joy/05.png",
         "frames/floor_joy/06.png",
-        "frames/floor_joy/07.png"
+        "frames/floor_joy/07.png",
+        "frames/floor_joy/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "floor_anger": {
@@ -267,13 +435,25 @@
         "frames/floor_anger/04.png",
         "frames/floor_anger/05.png",
         "frames/floor_anger/06.png",
-        "frames/floor_anger/07.png"
+        "frames/floor_anger/07.png",
+        "frames/floor_anger/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "floor_sadness": {
@@ -285,13 +465,25 @@
         "frames/floor_sadness/04.png",
         "frames/floor_sadness/05.png",
         "frames/floor_sadness/06.png",
-        "frames/floor_sadness/07.png"
+        "frames/floor_sadness/07.png",
+        "frames/floor_sadness/08.png"
       ],
-      "frame_ms": 250,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "floor_blush": {
@@ -303,13 +495,25 @@
         "frames/floor_blush/04.png",
         "frames/floor_blush/05.png",
         "frames/floor_blush/06.png",
-        "frames/floor_blush/07.png"
+        "frames/floor_blush/07.png",
+        "frames/floor_blush/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "floor_dance_back": {
@@ -321,13 +525,25 @@
         "frames/floor_dance_back/04.png",
         "frames/floor_dance_back/05.png",
         "frames/floor_dance_back/06.png",
-        "frames/floor_dance_back/07.png"
+        "frames/floor_dance_back/07.png",
+        "frames/floor_dance_back/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "wall_left_idle": {
@@ -339,13 +555,25 @@
         "frames/wall_left_idle/04.png",
         "frames/wall_left_idle/05.png",
         "frames/wall_left_idle/06.png",
-        "frames/wall_left_idle/07.png"
+        "frames/wall_left_idle/07.png",
+        "frames/wall_left_idle/08.png"
       ],
-      "frame_ms": 230,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "wall_left_focus_laptop": {
@@ -357,13 +585,25 @@
         "frames/wall_left_focus_laptop/04.png",
         "frames/wall_left_focus_laptop/05.png",
         "frames/wall_left_focus_laptop/06.png",
-        "frames/wall_left_focus_laptop/07.png"
+        "frames/wall_left_focus_laptop/07.png",
+        "frames/wall_left_focus_laptop/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_left_focus_solder": {
@@ -375,13 +615,25 @@
         "frames/wall_left_focus_solder/04.png",
         "frames/wall_left_focus_solder/05.png",
         "frames/wall_left_focus_solder/06.png",
-        "frames/wall_left_focus_solder/07.png"
+        "frames/wall_left_focus_solder/07.png",
+        "frames/wall_left_focus_solder/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_left_question": {
@@ -393,13 +645,25 @@
         "frames/wall_left_question/04.png",
         "frames/wall_left_question/05.png",
         "frames/wall_left_question/06.png",
-        "frames/wall_left_question/07.png"
+        "frames/wall_left_question/07.png",
+        "frames/wall_left_question/08.png"
       ],
-      "frame_ms": 200,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_left_joy": {
@@ -411,13 +675,25 @@
         "frames/wall_left_joy/04.png",
         "frames/wall_left_joy/05.png",
         "frames/wall_left_joy/06.png",
-        "frames/wall_left_joy/07.png"
+        "frames/wall_left_joy/07.png",
+        "frames/wall_left_joy/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "wall_left_anger": {
@@ -429,13 +705,25 @@
         "frames/wall_left_anger/04.png",
         "frames/wall_left_anger/05.png",
         "frames/wall_left_anger/06.png",
-        "frames/wall_left_anger/07.png"
+        "frames/wall_left_anger/07.png",
+        "frames/wall_left_anger/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_left_sadness": {
@@ -447,13 +735,25 @@
         "frames/wall_left_sadness/04.png",
         "frames/wall_left_sadness/05.png",
         "frames/wall_left_sadness/06.png",
-        "frames/wall_left_sadness/07.png"
+        "frames/wall_left_sadness/07.png",
+        "frames/wall_left_sadness/08.png"
       ],
-      "frame_ms": 250,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "wall_left_blush": {
@@ -465,13 +765,25 @@
         "frames/wall_left_blush/04.png",
         "frames/wall_left_blush/05.png",
         "frames/wall_left_blush/06.png",
-        "frames/wall_left_blush/07.png"
+        "frames/wall_left_blush/07.png",
+        "frames/wall_left_blush/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_left_dance_back": {
@@ -483,13 +795,25 @@
         "frames/wall_left_dance_back/04.png",
         "frames/wall_left_dance_back/05.png",
         "frames/wall_left_dance_back/06.png",
-        "frames/wall_left_dance_back/07.png"
+        "frames/wall_left_dance_back/07.png",
+        "frames/wall_left_dance_back/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "wall_right_idle": {
@@ -501,13 +825,25 @@
         "frames/wall_right_idle/04.png",
         "frames/wall_right_idle/05.png",
         "frames/wall_right_idle/06.png",
-        "frames/wall_right_idle/07.png"
+        "frames/wall_right_idle/07.png",
+        "frames/wall_right_idle/08.png"
       ],
-      "frame_ms": 230,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "wall_right_focus_laptop": {
@@ -519,13 +855,25 @@
         "frames/wall_right_focus_laptop/04.png",
         "frames/wall_right_focus_laptop/05.png",
         "frames/wall_right_focus_laptop/06.png",
-        "frames/wall_right_focus_laptop/07.png"
+        "frames/wall_right_focus_laptop/07.png",
+        "frames/wall_right_focus_laptop/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_right_focus_solder": {
@@ -537,13 +885,25 @@
         "frames/wall_right_focus_solder/04.png",
         "frames/wall_right_focus_solder/05.png",
         "frames/wall_right_focus_solder/06.png",
-        "frames/wall_right_focus_solder/07.png"
+        "frames/wall_right_focus_solder/07.png",
+        "frames/wall_right_focus_solder/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_right_question": {
@@ -555,13 +915,25 @@
         "frames/wall_right_question/04.png",
         "frames/wall_right_question/05.png",
         "frames/wall_right_question/06.png",
-        "frames/wall_right_question/07.png"
+        "frames/wall_right_question/07.png",
+        "frames/wall_right_question/08.png"
       ],
-      "frame_ms": 200,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_right_joy": {
@@ -573,13 +945,25 @@
         "frames/wall_right_joy/04.png",
         "frames/wall_right_joy/05.png",
         "frames/wall_right_joy/06.png",
-        "frames/wall_right_joy/07.png"
+        "frames/wall_right_joy/07.png",
+        "frames/wall_right_joy/08.png"
       ],
-      "frame_ms": 160,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "wall_right_anger": {
@@ -591,13 +975,25 @@
         "frames/wall_right_anger/04.png",
         "frames/wall_right_anger/05.png",
         "frames/wall_right_anger/06.png",
-        "frames/wall_right_anger/07.png"
+        "frames/wall_right_anger/07.png",
+        "frames/wall_right_anger/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_right_sadness": {
@@ -609,13 +1005,25 @@
         "frames/wall_right_sadness/04.png",
         "frames/wall_right_sadness/05.png",
         "frames/wall_right_sadness/06.png",
-        "frames/wall_right_sadness/07.png"
+        "frames/wall_right_sadness/07.png",
+        "frames/wall_right_sadness/08.png"
       ],
-      "frame_ms": 250,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "wall_right_blush": {
@@ -627,13 +1035,25 @@
         "frames/wall_right_blush/04.png",
         "frames/wall_right_blush/05.png",
         "frames/wall_right_blush/06.png",
-        "frames/wall_right_blush/07.png"
+        "frames/wall_right_blush/07.png",
+        "frames/wall_right_blush/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 150,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        170,
+        140,
+        130,
+        130,
+        170,
+        140,
+        130,
+        150,
+        190
       ]
     },
     "wall_right_dance_back": {
@@ -645,13 +1065,25 @@
         "frames/wall_right_dance_back/04.png",
         "frames/wall_right_dance_back/05.png",
         "frames/wall_right_dance_back/06.png",
-        "frames/wall_right_dance_back/07.png"
+        "frames/wall_right_dance_back/07.png",
+        "frames/wall_right_dance_back/08.png"
       ],
-      "frame_ms": 170,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "dragged": {
@@ -663,13 +1095,25 @@
         "frames/dragged/04.png",
         "frames/dragged/05.png",
         "frames/dragged/06.png",
-        "frames/dragged/07.png"
+        "frames/dragged/07.png",
+        "frames/dragged/08.png"
       ],
-      "frame_ms": 150,
+      "frame_ms": 120,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        140,
+        110,
+        110,
+        110,
+        140,
+        110,
+        110,
+        110,
+        140
       ]
     },
     "floor_recline": {
@@ -681,13 +1125,25 @@
         "frames/floor_recline/04.png",
         "frames/floor_recline/05.png",
         "frames/floor_recline/06.png",
-        "frames/floor_recline/07.png"
+        "frames/floor_recline/07.png",
+        "frames/floor_recline/08.png"
       ],
-      "frame_ms": 270,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "top_edge_idle": {
@@ -699,13 +1155,25 @@
         "frames/top_edge_idle/04.png",
         "frames/top_edge_idle/05.png",
         "frames/top_edge_idle/06.png",
-        "frames/top_edge_idle/07.png"
+        "frames/top_edge_idle/07.png",
+        "frames/top_edge_idle/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         160,
         13
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "corner_top_left_idle": {
@@ -717,13 +1185,25 @@
         "frames/corner_top_left_idle/04.png",
         "frames/corner_top_left_idle/05.png",
         "frames/corner_top_left_idle/06.png",
-        "frames/corner_top_left_idle/07.png"
+        "frames/corner_top_left_idle/07.png",
+        "frames/corner_top_left_idle/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         13,
         13
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "corner_top_right_idle": {
@@ -735,13 +1215,25 @@
         "frames/corner_top_right_idle/04.png",
         "frames/corner_top_right_idle/05.png",
         "frames/corner_top_right_idle/06.png",
-        "frames/corner_top_right_idle/07.png"
+        "frames/corner_top_right_idle/07.png",
+        "frames/corner_top_right_idle/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         307,
         13
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "corner_bottom_left_idle": {
@@ -753,13 +1245,25 @@
         "frames/corner_bottom_left_idle/04.png",
         "frames/corner_bottom_left_idle/05.png",
         "frames/corner_bottom_left_idle/06.png",
-        "frames/corner_bottom_left_idle/07.png"
+        "frames/corner_bottom_left_idle/07.png",
+        "frames/corner_bottom_left_idle/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         13,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     },
     "corner_bottom_right_idle": {
@@ -771,13 +1275,25 @@
         "frames/corner_bottom_right_idle/04.png",
         "frames/corner_bottom_right_idle/05.png",
         "frames/corner_bottom_right_idle/06.png",
-        "frames/corner_bottom_right_idle/07.png"
+        "frames/corner_bottom_right_idle/07.png",
+        "frames/corner_bottom_right_idle/08.png"
       ],
-      "frame_ms": 210,
+      "frame_ms": 190,
       "playback": "loop",
       "contact": [
         307,
         307
+      ],
+      "durations_ms": [
+        240,
+        180,
+        170,
+        170,
+        210,
+        180,
+        170,
+        170,
+        220
       ]
     }
   },
@@ -790,16 +1306,20 @@
         "transitions/standing_idle-to-floor_idle/03.png",
         "transitions/standing_idle-to-floor_idle/04.png",
         "transitions/standing_idle-to-floor_idle/05.png",
-        "transitions/standing_idle-to-floor_idle/06.png"
+        "transitions/standing_idle-to-floor_idle/06.png",
+        "transitions/standing_idle-to-floor_idle/07.png",
+        "transitions/standing_idle-to-floor_idle/08.png"
       ],
       "durations_ms": [
+        170,
+        130,
         130,
         120,
+        120,
         130,
-        130,
-        130,
-        170,
-        170
+        150,
+        160,
+        200
       ],
       "exit_frame": 7
     },
@@ -810,41 +1330,21 @@
         "transitions/floor_idle-to-standing_idle/02.png",
         "transitions/floor_idle-to-standing_idle/03.png",
         "transitions/floor_idle-to-standing_idle/04.png",
-        "transitions/floor_idle-to-standing_idle/05.png"
+        "transitions/floor_idle-to-standing_idle/05.png",
+        "transitions/floor_idle-to-standing_idle/06.png",
+        "transitions/floor_idle-to-standing_idle/07.png",
+        "transitions/floor_idle-to-standing_idle/08.png"
       ],
       "durations_ms": [
         170,
-        190,
-        170,
         130,
         130,
-        120
-      ],
-      "exit_frame": 0
-    },
-    "standing_idle-to-standing_focus_laptop": {
-      "frames": [
-        "transitions/standing_idle-to-standing_focus_laptop/00.png",
-        "transitions/standing_idle-to-standing_focus_laptop/01.png",
-        "transitions/standing_idle-to-standing_focus_laptop/02.png"
-      ],
-      "durations_ms": [
+        120,
+        120,
+        130,
+        150,
         160,
-        160,
-        160
-      ],
-      "exit_frame": 7
-    },
-    "standing_focus_laptop-to-standing_idle": {
-      "frames": [
-        "transitions/standing_focus_laptop-to-standing_idle/00.png",
-        "transitions/standing_focus_laptop-to-standing_idle/01.png",
-        "transitions/standing_focus_laptop-to-standing_idle/02.png"
-      ],
-      "durations_ms": [
-        160,
-        160,
-        160
+        200
       ],
       "exit_frame": 7
     }

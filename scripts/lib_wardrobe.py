@@ -2,7 +2,9 @@
 """Strict validation and staging of the 1.0.0 wardrobe packs (V3).
 
 One pack is assets/wardrobe/<Look>/manifest.json plus exactly 43 scenes
-x 8 canonical frames at the native 320px camera. Validation is
+at the native 320px camera. A scene is either a legacy 8-frame loop
+timed by frame_ms alone, or a native 9-frame loop carrying a mandatory
+durations_ms beat per frame. Validation is
 all-or-nothing and defense-in-depth: exact profile, exact key set,
 exact ordered canonical relative paths, integer frame times, bounded
 contacts, real RGBA 320x320 PNGs, no symlinks in any path component —
@@ -90,12 +92,18 @@ def validate_transitions(m, manifest_path):
         if len(durations) != len(frames):
             _fail(f"{manifest_path}: transition '{route}' durations count != frames count")
         exit_frame = spec.get("exit_frame")
-        if not isinstance(exit_frame, int) or isinstance(exit_frame, bool) or not 0 <= exit_frame <= 7:
-            _fail(f"{manifest_path}: transition '{route}' exit_frame must be an integer in 0..7")
+        # The exit frame lands on the route's source loop, so it must fit
+        # that scene's real frame count — 8 legacy or 9 native.
+        count = len(m["animations"][route.split("-to-")[0]]["frames"])
+        if not isinstance(exit_frame, int) or isinstance(exit_frame, bool) or not 0 <= exit_frame < count:
+            _fail(f"{manifest_path}: transition '{route}' exit_frame must be an integer in 0..{count - 1}")
+        if count == 9 and route in ('standing_idle-to-floor_idle', 'floor_idle-to-standing_idle'):
+            if len(frames) != 9 or exit_frame != 7:
+                _fail(f"{manifest_path}: native transition '{route}' requires nine frames and exit_frame 7")
 
 
-def canonical_frames(key):
-    return [f"frames/{key}/{i:02}.png" for i in range(FRAMES_PER_ANIM)]
+def canonical_frames(key, count=FRAMES_PER_ANIM):
+    return [f"frames/{key}/{i:02}.png" for i in range(count)]
 
 
 def _reject_symlink_components(root):
@@ -161,11 +169,18 @@ def load(root, look):
         frames = entry.get("frames")
         if not isinstance(frames, list):
             _fail(f"{manifest_path}: scene '{name}' frames is not a list")
-        if frames != canonical_frames(name):
+        if len(frames) not in (FRAMES_PER_ANIM, 9) or frames != canonical_frames(name, len(frames)):
             _fail(
                 f"{manifest_path}: scene '{name}' frames are not the exact "
                 f"ordered canonical frames/{name}/NN.png sequence"
             )
+        if len(frames) == 9:
+            durations = entry.get('durations_ms')
+            if (not isinstance(durations, list) or len(durations) != len(frames) or
+                    any(type(d) is not int or not lib_assets.FRAME_MS_MIN <= d <= lib_assets.FRAME_MS_MAX for d in durations)):
+                _fail(f"{manifest_path}: scene '{name}' needs nine valid durations_ms")
+        elif 'durations_ms' in entry:
+            _fail(f"{manifest_path}: legacy loop '{name}' must use frame_ms only")
         fms = entry.get("frame_ms")
         if not isinstance(fms, int) or isinstance(fms, bool) or not (
             lib_assets.FRAME_MS_MIN <= fms <= lib_assets.FRAME_MS_MAX
@@ -174,6 +189,8 @@ def load(root, look):
                 f"{manifest_path}: scene '{name}' frame_ms must be an "
                 f"integer in [{lib_assets.FRAME_MS_MIN}, {lib_assets.FRAME_MS_MAX}]"
             )
+        if len(frames) == 9 and fms != (sum(entry['durations_ms']) + 4) // 9:
+            _fail(f"{manifest_path}: scene '{name}' frame_ms must be the rounded mean")
         if entry.get("playback") != "loop":
             _fail(f"{manifest_path}: scene '{name}' playback != loop")
         contact = entry.get("contact")
@@ -192,7 +209,7 @@ def load(root, look):
         scene_dir = frames_dir / name
         if scene_dir.is_symlink() or not scene_dir.is_dir():
             _fail(f"{scene_dir}: missing or not a real directory")
-        for rel in canonical_frames(name):
+        for rel in anims[name]['frames']:
             fp = root / rel
             if fp.is_symlink():
                 _fail(f"{fp}: frame is a symlink")
